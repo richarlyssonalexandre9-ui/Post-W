@@ -48,6 +48,7 @@ export const UI = {
   textFaint: '#6b6475',
   outline: '#120e15',
   overlay: 'rgba(12, 10, 16, 0.62)',
+  pageMenu: '#100e14', // page background behind the canvas while the overlay is up
   marker: '#f2e6c9',
   highlight: '#f2e6c9',
   panel: '#1b1520',

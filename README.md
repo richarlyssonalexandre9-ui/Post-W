@@ -10,7 +10,7 @@ https://richarlyssonalexandre9-ui.github.io/Post-W/
 
 | | Computador | Celular |
 |---|---|---|
-| Começar | Clique na tela | Toque na tela |
+| Começar | "New Game" no menu (`Enter` ou clique) | Toque em "New Game" |
 | Andar | `WASD` / setas, ou clique no chão | Toque no chão |
 | Correr | Segure `Shift` | — |
 | Escada | Ande para dentro dela, ou clique nela | Toque nela |

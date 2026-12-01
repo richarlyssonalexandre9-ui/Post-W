@@ -1,4 +1,5 @@
-import { FIXED_STEP, VIEW_W, VIEW_H, ZOOM_MAX } from './config.js';
+import { FIXED_STEP, VIEW_W, VIEW_H, ZOOM_MAX, BG_COLOR } from './config.js';
+import { UI } from './art/palette.js';
 import { createScreen } from './engine/screen.js';
 import { createRenderer } from './engine/renderer.js';
 import { createInput } from './input/input.js';
@@ -9,7 +10,8 @@ import { createPlayer, updatePlayer, walkTo, placePlayer } from './entities/play
 import { stairsAt, stairsEntry, checkStairs } from './systems/stairs.js';
 import { isInteractive, inReach, nearestInteractive, faceObject, approachPoint, objectName, objectText } from './systems/interaction.js';
 import { buildCharacterFrames } from './art/character.js';
-import { drawTitle, drawHint, drawObjectLabel } from './ui/hud.js';
+import { drawHint, drawObjectLabel } from './ui/hud.js';
+import { createMenu, updateMenu, drawMenu, menuItems } from './ui/menu.js';
 import { openDialog, updateDialog, drawDialog } from './ui/dialog.js';
 import { drawDebugText, drawDebugWorld } from './ui/debug.js';
 import houseDownstairs from './data/maps/house_f0.js';
@@ -44,7 +46,8 @@ const start = floors[START_MAP];
 const player = createPlayer(start.world.spawn);
 
 const game = {
-  mode: 'title',
+  mode: 'menu', // 'menu' | 'play'
+  menu: createMenu(),
   time: 0,
   view,
   world: start.world,
@@ -59,7 +62,7 @@ const game = {
   dialog: null, // open text box
   hintAlpha: 1,
   debug: DEBUG_ALLOWED,
-  transition: null, // { phase: 'out' | 'in', t, to }
+  transition: null, // { phase: 'out' | 'in', t, onMid }: fade out, run onMid, fade in
 };
 
 function enterFloor(mapId, x, y, facing) {
@@ -71,6 +74,21 @@ function enterFloor(mapId, x, y, facing) {
   f.world.updateWalls(0, player.room, true);
   f.renderer.updateCamera(player, 0, true);
   game.marker = null;
+}
+
+function startNewGame() {
+  const spawn = floors[START_MAP].world.spawn;
+  enterFloor(START_MAP, spawn.x, spawn.y, spawn.facing);
+  player.stairsArmed = true;
+  player.distance = 0;
+  game.dialog = null;
+  game.hintAlpha = 1;
+  game.mode = 'play';
+}
+
+// Fade to black, run onMid (swap floors, start the game...), fade back in.
+function fadeThrough(onMid) {
+  game.transition = { phase: 'out', t: 0, onMid };
 }
 
 enterFloor(START_MAP, player.x, player.y, player.facing);
@@ -172,7 +190,8 @@ function updatePlay(dt) {
 
   const link = checkStairs(game.world, player);
   if (link) {
-    game.transition = { phase: 'out', t: 0, to: link.to };
+    const to = link.to;
+    fadeThrough(() => enterFloor(to.map, to.x, to.y, to.facing));
     player.path = [];
     player.target = null;
     player.moving = false;
@@ -212,17 +231,17 @@ function update(dt) {
     // Floor change: fade out, swap floors, fade in. No control meanwhile.
     tr.t += dt;
     if (tr.phase === 'out' && tr.t >= FADE_TIME) {
-      enterFloor(tr.to.map, tr.to.x, tr.to.y, tr.to.facing);
+      tr.onMid();
       tr.phase = 'in';
       tr.t = 0;
     } else if (tr.phase === 'in' && tr.t >= FADE_TIME) {
       game.transition = null;
     }
-  } else if (game.mode === 'title') {
-    if (input.pointer.clicked || input.anyKeyPressed()) {
-      game.mode = 'play';
-      if (input.pointer.clicked) game.touch = input.pointer.type !== 'mouse';
-    }
+  } else if (game.mode === 'menu') {
+    if (input.pointer.clicked) game.touch = input.pointer.type !== 'mouse';
+    else if (input.anyKeyPressed()) game.touch = false;
+    const action = updateMenu(game.menu, input);
+    if (action === 'new_game') fadeThrough(startNewGame);
   } else {
     updatePlay(dt);
   }
@@ -240,15 +259,27 @@ function update(dt) {
   input.endStep();
 }
 
+// Page background matches the canvas edges (darker while the menu overlay is up).
+let pageBg = null;
+function updatePageBackground() {
+  const bg = game.mode === 'menu' ? UI.pageMenu : BG_COLOR;
+  if (bg !== pageBg) {
+    document.body.style.background = bg;
+    document.documentElement.style.background = bg;
+    pageBg = bg;
+  }
+}
+
 let fps = 60;
 function render(dt) {
+  updatePageBackground();
   if (dt > 0) fps += (1 / dt - fps) * 0.05;
   const ctx = screen.ctx;
   const underlay = game.debug && game.mode === 'play' ? (c) => drawDebugWorld(c, game) : null;
   game.renderer.draw(game, dt, underlay);
 
   screen.uiTransform();
-  if (game.mode === 'title') drawTitle(ctx, game);
+  if (game.mode === 'menu') drawMenu(ctx, game.menu, game);
   else {
     const h = game.highlight;
     if (h) {
@@ -277,6 +308,11 @@ window.__game = {
   view,
   get world() {
     return game.world;
+  },
+  // Client position of a menu option's center (for automated tests).
+  menuItemClient(id) {
+    const it = menuItems(game.menu).find((m) => m.id === id);
+    return it ? screen.toClient(it.x + it.w / 2, it.y + it.h / 2) : null;
   },
   worldToClient(x, y, z = 0) {
     const v = game.renderer.worldToView(x, y, z);
