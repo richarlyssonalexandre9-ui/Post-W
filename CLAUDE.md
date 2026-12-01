@@ -59,25 +59,26 @@ história principal só será definida quando o usuário decidir que chegou a ho
 Criar as pastas conforme forem sendo necessárias; não criar pastas vazias.
 
 ```
-index.html              # página única; carrega src/main.js
+index.html              # página única; carrega src/main.js e mostra erros na tela
 src/
-  main.js               # boot: canvas, loop, cena inicial
+  main.js               # boot, estado do jogo (title/play), update e render
   version.js            # export const BUILD = 'dev'  (o deploy troca pelo hash do commit)
-  config.js             # constantes: resolução, tile, velocidades, keybindings
-  core/                 # game loop, cenas, eventos, utilidades
-  engine/               # renderer, matemática iso, câmera, sprites, ordem de profundidade
-  input/                # camada de ações, teclado, mouse/pointer (toque no futuro)
-  world/                # carregamento de mapas, andares, colisão, pathfinding
-  entities/             # jogador, objetos interativos
-  systems/              # interação, portas, escadas (e as próximas mecânicas)
-  ui/                   # caixa de texto, prompts, menu de pausa, fonte bitmap
-  art/                  # paleta e geradores de pixel art procedural (placeholders)
+  config.js             # constantes: resolução, tile, paredes, velocidades, keybindings
+  core/                 # loop.js (passo fixo), i18n.js (t())
+  engine/               # screen.js (escala), iso.js, renderer.js (câmera + desenho), depth.js
+  input/                # input.js: camada de ações (teclado + pointer)
+  world/                # world.js (mapa, cômodos, paredes, colisão), collision.js, pathfinding.js
+  entities/             # player.js
+  systems/              # (próximas mecânicas: interação, portas, escadas)
+  ui/                   # font.js (fonte bitmap), hud.js (tela inicial, dicas), debug.js
+  art/                  # palette.js, raster.js (rasterizador de caixas), floors.js, walls.js,
+                        # furniture.js, character.js, markers.js
   data/
-    maps/               # house_f0.js (térreo), house_f1.js (andar de cima)
-    objects.js          # definição dos objetos (tamanho, colisão, interação)
+    maps/               # house_f1.js (andar de cima); house_f0.js (térreo) vem com as escadas
+    objects.js          # definição dos objetos (tamanho, modelo) e dos tapetes
     strings/en.js       # todos os textos do jogo
 assets/                 # sprites/tilesets PNG, fontes, áudio (quando existirem)
-tools/                  # scripts de verificação (ex.: smoke test com Playwright)
+tools/smoke.cjs         # smoke test com Playwright (seção 11)
 .github/workflows/deploy-pages.yml
 ```
 
@@ -100,15 +101,18 @@ tools/                  # scripts de verificação (ex.: smoke test com Playwrig
   fatiar o objeto por tile.
 
 **Estilo (pixel art estilizado)**
-- Paleta limitada (~32 cores) definida num único arquivo, `src/art/palette.js`. Nenhuma cor
-  fora dela.
+- Paleta limitada, definida num único arquivo (`src/art/palette.js`): cada material é uma
+  rampa de 5 tons (contorno, escuro, médio, claro, brilho). Nenhuma cor fora dela.
 - Contorno de 1 px na cor mais escura do próprio material (não preto puro), luz vindo de
   cima à esquerda, 2–3 tons por material e dithering com moderação.
 - *Proposta a confirmar:* o prólogo usa tons mais quentes e saturados; o mundo
   pós-apocalíptico, quando existir, usa uma variação dessaturada da mesma paleta.
 - **Placeholders procedurais:** enquanto não houver sprites desenhados, a arte é gerada por
-  código em canvases fora da tela (`src/art/`). Todo sprite é pedido por **chave** a um
-  registro (`sprites.get('sofa')`), para que trocar por PNG depois não mexa na lógica.
+  código (`src/art/`). Móveis, paredes e personagem são modelos feitos de **caixas 3D**
+  rasterizadas em pixel art por `raster.js` (sempre na mesma projeção e grade de pixels do
+  piso). Piso, tapetes, luz das janelas e escada ficam pré-renderizados numa camada só
+  (`floors.js`). A lógica só conhece o tipo/modelo do objeto (`data/objects.js`), então trocar
+  por PNG depois não mexe na lógica.
 - Texto desenhado com **fonte bitmap** própria no canvas. Não usar `fillText` com
   antialiasing na tela do jogo.
 
@@ -116,9 +120,11 @@ tools/                  # scripts de verificação (ex.: smoke test com Playwrig
 - A câmera segue o jogador com suavização e fica limitada às bordas do mapa.
 - Renderizar **só o andar atual**. Trocar de andar = fade para preto (~300 ms) + troca de
   mapa.
-- **Paredes recortadas (cutaway):** as paredes do fundo (norte/oeste) ficam em altura total;
-  as da frente (sul/leste) são desenhadas baixas para não esconder o interior. Paredes
-  internas que cobrirem o jogador ficam semitransparentes.
+- Paredes ocupam **tiles inteiros** (`#` no mapa).
+- **Paredes recortadas (cutaway) por cômodo:** cada parede sabe quais cômodos ela esconde na
+  tela. As paredes que escondem o cômodo onde o jogador está baixam (animação) para 8 px; as
+  outras ficam em altura total (dá para ver a fachada da casa e os fundos de cada cômodo).
+  Paredes ou móveis altos que ainda cobrirem o jogador ficam semitransparentes.
 
 ## 6. Controles (teclado + mouse)
 
@@ -159,9 +165,10 @@ que está sozinho; como o prólogo termina; qualquer pista do apocalipse. No có
 personagem é só `player`. Nos textos, evitar nome e pronomes do protagonista e usar
 descrições neutras (`"A half-empty mug of coffee."`).
 
-**Planta inicial (proposta, ajustável):**
+**Planta:** o andar de cima já existe (`src/data/maps/house_f1.js`). O térreo entra junto
+com a mecânica de escadas; até lá a escada aparece, mas fica bloqueada.
 
-Térreo (`house_f0`)
+Térreo (`house_f0`, proposta)
 - Hall de entrada com a porta da frente (por enquanto não abre; sair da casa ainda não faz
   parte do prólogo)
 - Sala de estar: sofá, TV, mesa de centro, estante
@@ -169,36 +176,22 @@ Térreo (`house_f0`)
 - Lavabo: vaso, pia
 - Escada para o andar de cima
 
-Andar de cima (`house_f1`)
-- Quarto do protagonista: cama, guarda-roupa, escrivaninha com computador, janela.
-  **Ponto de início do jogo.**
-- Segundo cômodo (quarto de hóspedes, escritório ou depósito; uso a definir)
-- Banheiro: chuveiro, pia, espelho
-- Corredor e escada para baixo
+Andar de cima (`house_f1`, implementado)
+- Quarto do protagonista: cama, criado-mudo com abajur, guarda-roupa, escrivaninha com
+  computador, cadeira, tapete, planta, janelas. **Ponto de início do jogo.**
+- Depósito: caixas, estante, poltrona velha (uso definitivo do cômodo ainda em aberto)
+- Banheiro: box com chuveiro, pia com espelho, vaso, cesto de roupa
+- Corredor: aparador, planta, passadeira e a escada para baixo com corrimão
 
 **Formato dos mapas:** grade ASCII dentro de um módulo JS (fácil de editar pelo celular),
-mais uma lista de objetos. Paredes ocupam tiles inteiros.
-
-```js
-// src/data/maps/house_f0.js  (ilustrativo; a planta real sai na implementação)
-export default {
-  id: 'house_f0',
-  floor: 0,
-  legend: { '#': 'wall', '.': 'floor_wood', ',': 'floor_tile', 'D': 'door', '<': 'stairs_up' },
-  grid: [
-    '##########',
-    '#....#,,,#',
-    '#....D,,,#',
-    '#....#####',
-    '#<.......#',
-    '##########',
-  ],
-  objects: [
-    { type: 'sofa', x: 2, y: 1, facing: 'S' },
-    { type: 'fridge', x: 7, y: 1, facing: 'S' },
-  ],
-};
-```
+mais listas de objetos e tapetes. Veja `house_f1.js` como modelo:
+- `legend`: o que cada caractere é (`#` parede, `W` parede com janela, `.` `,` `:` pisos,
+  `d` vão de porta, `>` escada).
+- `rooms`: nome e papel de parede de cada cômodo (os cômodos são detectados sozinhos).
+- `objects`: `{ type, x, y, front }` — x/y é o canto da área ocupada; `front: 'x'` vira o
+  móvel para +x (por padrão a frente aponta para +y).
+- Móveis devem ficar encostados nas paredes do fundo (norte/oeste) ou soltos, com a frente
+  para +x ou +y; a câmera nunca vê o lado −x/−y.
 
 **Objetos e textos**
 - Todo móvel interativo tem pelo menos um texto de *examine* em `strings/en.js`.
@@ -222,14 +215,15 @@ Legenda: ✅ feito · 🚧 em andamento · 📋 planejado (aprovado) · 💡 ide
 
 | Mecânica | Status | Notas |
 |---|---|---|
-| Renderização isométrica + câmera | 📋 | Seção 5 |
-| Movimento pelo teclado (WASD/setas, correr) | 📋 | |
-| Clicar para andar (A* na grade) | 📋 | |
-| Colisão com paredes e móveis | 📋 | |
+| Renderização isométrica + câmera | ✅ | Seção 5 |
+| Movimento pelo teclado (WASD/setas, correr) | ✅ | |
+| Clicar/tocar para andar (A* na grade) | ✅ | Toque funciona como clique |
+| Colisão com paredes e móveis | ✅ | Caixa do jogador: meia-largura 0,2 tile |
 | Examinar/interagir + caixa de texto | 📋 | Mouse sobre o objeto, `E`, clique |
 | Portas (abrir/fechar) | 📋 | |
 | Escadas / troca de andar | 📋 | Com fade |
-| Paredes recortadas (cutaway) | 📋 | |
+| Paredes recortadas (cutaway) | ✅ | Por cômodo + transparência |
+| Tela inicial + dica de controles | ✅ | Mostra o `BUILD` |
 | Menu de pausa | 📋 | Resume / Controls |
 | Interruptores de luz | 💡 | |
 | Inventário | 💡 | Tecla `I` reservada |
@@ -258,9 +252,11 @@ Ao concluir ou mudar uma mecânica, atualizar esta tabela **no mesmo commit**.
 ## 11. Testes e verificação
 
 - Servir localmente com `python3 -m http.server 8000`.
-- Smoke test com Playwright (já instalado no ambiente cloud; não reinstalar): abrir a página,
-  conferir que não há erros no console, tirar um screenshot e **olhar** o resultado antes de
-  afirmar que algo visual funciona.
+- Smoke test: `node tools/smoke.cjs <pasta-de-saída>` (usa o Playwright já instalado no
+  ambiente cloud; não reinstalar). Ele abre o jogo, clica para começar, anda com o teclado e
+  por cliques pelos cômodos, salva screenshots e falha se a página registrar erros. **Olhar**
+  os screenshots antes de afirmar que algo visual funciona.
+- Para inspecionar detalhes, usar viewport 1920×1080 (escala 4) e `?debug=1`.
 - Testar numa janela 16:9 e numa proporção mais estreita (celular deitado) para conferir a
   escala e o letterbox.
 
@@ -293,3 +289,8 @@ Ao concluir ou mudar uma mecânica, atualizar esta tabela **no mesmo commit**.
   andares (prólogo pré-apocalíptico, protagonista sozinho), acesso por link.
 - **2026-12-01** — Escolha técnica: JS puro + Canvas 2D, sem build, deploy no GitHub Pages via
   Actions. Resolução lógica 480×270, tile 32×16.
+- **2026-12-01** — Primeira versão jogável: só o andar de cima (escada visível, mas
+  bloqueada); paredes como tiles inteiros com recorte por cômodo; arte procedural feita de
+  caixas 3D rasterizadas; personagem provisório (cabelo escuro, camiseta verde-azulada,
+  jeans) até o protagonista ser definido; toque já funciona como clique; no celular em pé,
+  a tela inicial sugere girar o aparelho.

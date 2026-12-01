@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Post-W</title>
+  <style>
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: #16141b;
+      overflow: hidden;
+    }
+    body {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    canvas {
+      display: block;
+      image-rendering: crisp-edges;
+      image-rendering: pixelated;
+    }
+    #errors {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      margin: 0;
+      padding: 8px;
+      max-height: 40%;
+      overflow: auto;
+      font: 12px/1.4 monospace;
+      color: #ffb4a8;
+      background: rgba(20, 10, 12, 0.92);
+      white-space: pre-wrap;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game" width="480" height="270"></canvas>
+  <noscript>This game needs JavaScript enabled.</noscript>
+  <script>
+    // Show errors on screen: the game is often tested on a phone, where there is no console.
+    (function () {
+      function show(msg) {
+        var el = document.getElementById('errors');
+        if (!el) {
+          el = document.createElement('pre');
+          el.id = 'errors';
+          document.body.appendChild(el);
+        }
+        el.textContent += msg + '\n';
+      }
+      window.addEventListener('error', function (e) {
+        show('Error: ' + e.message + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : ''));
+      });
+      window.addEventListener('unhandledrejection', function (e) {
+        show('Error: ' + (e.reason && e.reason.message ? e.reason.message : e.reason));
+      });
+    })();
+  </script>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
