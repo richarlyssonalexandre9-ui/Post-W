@@ -13,6 +13,8 @@ export const RAMPS = {
   paintCream: ['#3f3528', '#a2916f', '#bba987', '#d2c19f', '#e6d8ba'],
   paintGrey: ['#2e2b29', '#77706a', '#8f8780', '#a69e96', '#bdb5ac'],
   paintMint: ['#24332f', '#729b8f', '#8bb4a7', '#a5cbbf', '#c2e0d6'],
+  paintSage: ['#26302a', '#6f8270', '#869a86', '#9fb39e', '#bccdb9'],
+  paintYellow: ['#3d3420', '#a8935a', '#c0aa6e', '#d6c286', '#e8d7a6'],
   siding: ['#1f2423', '#56645d', '#6b7b72', '#83958a', '#9fb1a5'],
 
   // Materials

@@ -38,7 +38,17 @@ async function main() {
   page.on('pageerror', (e) => errors.push(e.message));
 
   const shot = (name) => page.screenshot({ path: path.join(outDir, name) });
-  const pos = () => page.evaluate(() => ({ x: window.__game.player.x, y: window.__game.player.y, room: window.__game.world.rooms[window.__game.player.room].id }));
+  const state = () => page.evaluate(() => {
+    const g = window.__game;
+    const room = g.world.rooms[g.player.room];
+    return { map: g.world.id, x: +g.player.x.toFixed(2), y: +g.player.y.toFixed(2), room: room ? room.id : null };
+  });
+  const clickWorld = async (x, y, z = 0) => {
+    const c = await page.evaluate(([x, y, z]) => window.__game.worldToClient(x, y, z), [x, y, z]);
+    await page.mouse.click(c.x, c.y);
+  };
+  const expect = (cond, msg) => { if (!cond) failures.push(msg); };
+  const failures = [];
 
   await page.goto(`http://localhost:${port}/`);
   await page.waitForTimeout(800);
@@ -47,28 +57,71 @@ async function main() {
   await page.mouse.click(480, 270);
   await page.waitForTimeout(300);
   await shot('02-start.png');
-  console.log('start', await pos());
+  console.log('start', await state());
 
   await page.keyboard.down('KeyD');
   await page.waitForTimeout(500);
   await page.keyboard.up('KeyD');
   await page.waitForTimeout(100);
-  console.log('after D', await pos());
+  console.log('after D', await state());
   await shot('03-keyboard.png');
 
-  // Click-to-move into the hallway, then into the storage room.
-  for (const [i, target] of [[8, 6.5], [3.5, 8.5], [8.5, 2.5]].entries()) {
-    const c = await page.evaluate(([x, y]) => window.__game.worldToClient(x, y), target);
-    await page.mouse.click(c.x, c.y);
+  // Upstairs: click-to-move through the rooms.
+  const upstairs = [[8, 6.5, 'hallway'], [3.5, 8.5, 'storage'], [8.5, 2.5, 'bathroom']];
+  for (const [i, [x, y, room]] of upstairs.entries()) {
+    await clickWorld(x, y);
     await page.waitForTimeout(4500);
-    console.log('walk to', target, await pos());
+    const st = await state();
+    console.log('walk to', [x, y], st);
+    expect(st.room === room, `expected to reach ${room}, got ${st.room}`);
     await shot(`04-walk-${i + 1}.png`);
   }
 
+  // Go down: back to the hallway, then click on the stairwell.
+  await clickWorld(8, 6.5);
+  await page.waitForTimeout(4000);
+  await clickWorld(10, 8.5);
+  await page.waitForTimeout(5000);
+  let st = await state();
+  console.log('stairs down', st);
+  expect(st.map === 'house_f0', 'clicking the stairwell should lead to the ground floor');
+  await shot('05-ground-arrival.png');
+
+  // Downstairs: click-to-move through the rooms.
+  const downstairs = [[8.5, 4.0, 'kitchen'], [3.0, 5.5, 'living_room'], [2.5, 9.3, 'half_bath'], [7.0, 11.3, 'hall']];
+  for (const [i, [x, y, room]] of downstairs.entries()) {
+    await clickWorld(x, y);
+    await page.waitForTimeout(5000);
+    st = await state();
+    console.log('walk to', [x, y], st);
+    expect(st.room === room, `expected to reach ${room}, got ${st.room}`);
+    await shot(`06-ground-${i + 1}.png`);
+  }
+
+  // Go up: click on the staircase sprite (a step surface).
+  await clickWorld(10, 9.6, 12);
+  await page.waitForTimeout(5000);
+  st = await state();
+  console.log('stairs up (click)', st);
+  expect(st.map === 'house_f1', 'clicking the staircase should lead upstairs');
+  await shot('07-back-upstairs.png');
+
+  // Keyboard: walk down the stairs with S (screen down = into the stairwell).
+  await clickWorld(10, 6.2);
+  await page.waitForTimeout(2500);
+  await page.keyboard.down('KeyS');
+  await page.waitForTimeout(800);
+  await page.keyboard.up('KeyS');
+  await page.waitForTimeout(800);
+  st = await state();
+  console.log('stairs down (keyboard)', st);
+  expect(st.map === 'house_f0', 'holding S at the top of the stairs should go down');
+
   await browser.close();
   server.close();
-  if (errors.length) {
-    console.error('Page errors:\n' + errors.join('\n'));
+  if (errors.length || failures.length) {
+    if (errors.length) console.error('Page errors:\n' + errors.join('\n'));
+    if (failures.length) console.error('Failed checks:\n' + failures.join('\n'));
     process.exit(1);
   }
   console.log('OK, screenshots in', outDir);

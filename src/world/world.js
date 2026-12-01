@@ -16,7 +16,8 @@ export function createWorld(map) {
   for (let j = 0; j < h; j++) {
     for (let i = 0; i < w; i++) {
       const def = map.legend[map.grid[j][i]] || { kind: 'void' };
-      tiles[j * w + i] = { i, j, kind: def.kind, floor: def.floor || null, window: !!def.window, room: -1 };
+      // feature: 'window' | 'door' (a closed door in a wall) | null
+      tiles[j * w + i] = { i, j, kind: def.kind, floor: def.floor || null, feature: def.feature || null, room: -1 };
     }
   }
   const tileAt = (i, j) => (i < 0 || j < 0 || i >= w || j >= h ? null : tiles[j * w + i]);
@@ -76,7 +77,7 @@ export function createWorld(map) {
       j: t.j,
       left: faceStyle(tileAt(t.i, t.j + 1)), // +y face
       right: faceStyle(tileAt(t.i + 1, t.j)), // +x face
-      window: t.window,
+      feature: t.feature,
       occludes,
       h: WALL_H,
       fade: 1,
@@ -89,12 +90,14 @@ export function createWorld(map) {
     if (!def) throw new Error('Unknown object type: ' + o.type);
     const front = o.front || 'y';
     const [sw, sd] = def.size;
-    const fw = front === 'x' ? sd : sw;
-    const fd = front === 'x' ? sw : sd;
+    const turned = front === 'x' || front === '-x';
+    const fw = turned ? sd : sw;
+    const fd = turned ? sw : sd;
     return {
       index,
       type: o.type,
       model: def.model,
+      size: def.size,
       front,
       solid: def.solid !== false,
       x0: o.x,
@@ -111,7 +114,7 @@ export function createWorld(map) {
   // Sunlight patches on the floor, in front of windows on the back walls.
   const sunPatches = [];
   for (const t of tiles) {
-    if (!t.window) continue;
+    if (t.feature !== 'window') continue;
     if (isRoomTile(tileAt(t.i, t.j + 1))) sunPatches.push({ dir: 'y', at: t.j + 1, a: t.i + 0.28, b: t.i + 0.72 });
     if (isRoomTile(tileAt(t.i + 1, t.j))) sunPatches.push({ dir: 'x', at: t.i + 1, a: t.j + 0.28, b: t.j + 0.72 });
   }
@@ -158,7 +161,7 @@ export function createWorld(map) {
     walls,
     objects,
     decals: map.decals || [],
-    stairs: map.stairs || null,
+    stairs: map.stairs || [],
     sunPatches,
     spawn: map.spawn,
     collides,
