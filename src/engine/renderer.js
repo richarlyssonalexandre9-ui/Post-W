@@ -10,6 +10,7 @@ import { characterFrame } from '../art/character.js';
 import { diamond, blobShadow } from '../art/markers.js';
 import { playerAnimFrame } from '../entities/player.js';
 import { UI } from '../art/palette.js';
+import { spriteHit } from '../art/raster.js';
 
 const XRAY_ALPHA = 0.4;
 
@@ -20,7 +21,7 @@ export function createRenderer(ctx, world) {
   // Pre-build wall sprites for every height they can animate through.
   for (const wl of world.walls) {
     const heights = wl.occludes.size ? range(8, WALL_H, 2) : [WALL_H];
-    for (const h of heights) wallSprite(wl.left, wl.right, wl.window, h);
+    for (const h of heights) wallSprite(wl.left, wl.right, wl.feature, h);
   }
 
   const hover = diamond(1, UI.marker, true, 0.35);
@@ -44,6 +45,8 @@ export function createRenderer(ctx, world) {
     cam.x += (tx - cam.x) * k;
     cam.y += (ty - cam.y) * k;
   }
+
+  let lastSorted = [];
 
   const camX = () => Math.round(cam.x);
   const camY = () => Math.round(cam.y);
@@ -90,38 +93,39 @@ export function createRenderer(ctx, world) {
     // Sortable items.
     const items = [];
     for (const wl of world.walls) {
-      const s = wallSprite(wl.left, wl.right, wl.window, quantizeWallHeight(wl.h));
+      const s = wallSprite(wl.left, wl.right, wl.feature, quantizeWallHeight(wl.h));
       const ox = (wl.i - wl.j) * 16;
       const oy = (wl.i + wl.j) * 8;
-      items.push({ x0: wl.i, y0: wl.j, x1: wl.i + 1, y1: wl.j + 1, z0: 0, z1: wl.h, img: s.canvas, dx: ox + s.left, dy: oy + s.top, w: s.w, h: s.h, ref: wl });
+      items.push({ x0: wl.i, y0: wl.j, x1: wl.i + 1, y1: wl.j + 1, z0: 0, z1: wl.h, sprite: s, img: s.canvas, dx: ox + s.left, dy: oy + s.top, w: s.w, h: s.h, ref: wl });
     }
     for (const o of world.objects) {
       const s = o.sprite;
-      items.push({ x0: o.x0, y0: o.y0, x1: o.x1, y1: o.y1, z0: o.z0, z1: o.z1, img: s.canvas, dx: s.left, dy: s.top, w: s.w, h: s.h, ref: o });
+      items.push({ x0: o.x0, y0: o.y0, x1: o.x1, y1: o.y1, z0: o.z0, z1: o.z1, sprite: s, img: s.canvas, dx: s.left, dy: s.top, w: s.w, h: s.h, ref: o });
     }
     const fr = characterFrame(player.facing, playerAnimFrame(player));
     const r = PLAYER_RADIUS;
     const pItem = {
       x0: player.x - r, y0: player.y - r, x1: player.x + r, y1: player.y + r, z0: 0, z1: PLAYER_HEIGHT,
-      img: fr.canvas, dx: psx + fr.left, dy: psy + fr.top, w: fr.w, h: fr.h, ref: null,
+      sprite: fr, img: fr.canvas, dx: psx + fr.left, dy: psy + fr.top, w: fr.w, h: fr.h, ref: null,
     };
     items.push(pItem);
 
     const visible = items.filter((it) => it.dx + it.w > cx && it.dx < cx + VIEW_W && it.dy + it.h > cy && it.dy < cy + VIEW_H);
     const sorted = depthSort(visible);
 
-    // X-ray: tall things in front of the player fade out.
+    // X-ray: tall things drawn over the player's body fade out.
     const pi = sorted.indexOf(pItem);
-    const body = { dx: pItem.dx + 2, dy: pItem.dy + 2, w: pItem.w - 4, h: pItem.h - 6 };
+    const body = [[psx, psy - 6], [psx, psy - 16], [psx, psy - 26]];
     const fadeStep = Math.min(1, dt * 6);
     for (let k = 0; k < sorted.length; k++) {
       const it = sorted[k];
       if (!it.ref) continue;
-      const covers = k > pi && it.z1 > 20 && overlap(it, body);
+      const covers = k > pi && it.z1 > 20 && body.some(([bx, by]) => spriteHit(it.sprite, bx - it.dx, by - it.dy));
       const target = covers ? XRAY_ALPHA : 1;
       it.ref.fade += (target - it.ref.fade) * fadeStep;
     }
 
+    lastSorted = sorted;
     for (const it of sorted) {
       const a = it.ref ? it.ref.fade : 1;
       if (a < 0.99) ctx.globalAlpha = a;
@@ -130,7 +134,21 @@ export function createRenderer(ctx, world) {
     }
   }
 
-  return { cam, updateCamera, viewToWorld, worldToView, draw };
+  // What is drawn at view pixel (vx, vy), front to back: an object, a wall, or null
+  // (floor). Faded (see-through) things and the player are skipped.
+  function pick(vx, vy) {
+    const sx = Math.floor(vx) + camX();
+    const sy = Math.floor(vy) + camY();
+    for (let k = lastSorted.length - 1; k >= 0; k--) {
+      const it = lastSorted[k];
+      if (!it.ref || it.ref.fade < 0.7) continue;
+      if (!spriteHit(it.sprite, sx - it.dx, sy - it.dy)) continue;
+      return it.ref.type ? { kind: 'object', object: it.ref } : { kind: 'wall', wall: it.ref };
+    }
+    return null;
+  }
+
+  return { cam, updateCamera, viewToWorld, worldToView, draw, pick };
 }
 
 function range(a, b, step) {
@@ -140,4 +158,3 @@ function range(a, b, step) {
 }
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const overlap = (a, b) => a.dx < b.dx + b.w && b.dx < a.dx + a.w && a.dy < b.dy + b.h && b.dy < a.dy + a.h;

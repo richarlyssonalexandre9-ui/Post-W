@@ -17,6 +17,10 @@ function floorTexture(type, x, y) {
       const odd = (Math.floor(x * 2) + Math.floor(y * 2)) & 1;
       return ['tileFloor', odd ? 3 : 4];
     }
+    case 'checker': {
+      const odd = (Math.floor(x * 2) + Math.floor(y * 2)) & 1;
+      return odd ? ['metal', 2] : ['white', 3];
+    }
     case 'boards': {
       // Wide old boards running along y.
       const p = Math.floor(x * 3);
@@ -58,6 +62,11 @@ const DECAL_PATTERNS = {
     const edge = Math.min(u, v, w - u, d - v);
     if (edge < 0.06) return ['fabricBlue', 2];
     return ['fabricBlue', 3];
+  },
+  doormat(u, v, w, d) {
+    const edge = Math.min(u, v, w - u, d - v);
+    if (edge < 0.06) return ['cardboard', 1];
+    return Math.floor(v * 10) % 2 ? ['cardboard', 2] : ['cardboard', 3];
   },
   runnerGreen(u, v, w, d) {
     const edge = Math.min(u, v, w - u, d - v);
@@ -115,9 +124,8 @@ function floorPixel(world, tile, x, y) {
   return RAMPS[ramp][clampShade(s)];
 }
 
-// Ray-march into the stairwell: steps going down toward +y.
-function stairPixel(world, x0, y0) {
-  const st = world.stairs;
+// Ray-march into a stairwell: steps going down toward +y.
+function stairPixel(st, x0, y0) {
   const stepLen = (st.y1 - st.y0) / st.steps;
   const stepH = st.drop / st.steps;
   let prevK = -1;
@@ -159,8 +167,9 @@ export function renderFloorLayer(world) {
       const tile = world.tileAt(Math.floor(x), Math.floor(y));
       if (!tile) continue;
       let hex;
-      if (tile.kind === 'stairs' && world.stairs) hex = stairPixel(world, x, y);
-      else if (tile.kind === 'floor' || tile.kind === 'door') hex = floorPixel(world, tile, x, y);
+      const well = tile.kind === 'stairs' && world.stairs.find((st) => st.dir === 'down' && x >= st.x0 && x < st.x1 && y >= st.y0 && y < st.y1);
+      if (well) hex = stairPixel(well, x, y);
+      else if (tile.kind === 'floor' || tile.kind === 'door' || tile.kind === 'stairs') hex = floorPixel(world, tile, x, y);
       else continue;
       const [r, g, b] = rgb(hex);
       const o = (py * W + px) * 4;

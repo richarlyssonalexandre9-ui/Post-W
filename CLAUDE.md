@@ -69,12 +69,13 @@ src/
   input/                # input.js: camada de ações (teclado + pointer)
   world/                # world.js (mapa, cômodos, paredes, colisão), collision.js, pathfinding.js
   entities/             # player.js
-  systems/              # (próximas mecânicas: interação, portas, escadas)
+  systems/              # stairs.js (troca de andar); próximas: interação, portas
   ui/                   # font.js (fonte bitmap), hud.js (tela inicial, dicas), debug.js
   art/                  # palette.js, raster.js (rasterizador de caixas), floors.js, walls.js,
-                        # furniture.js, character.js, markers.js
+                        # furniture.js (orientação + montagem), character.js, markers.js
+    models/             # modelos dos móveis: rooms.js, kitchen-bath.js, stairs.js, helpers.js
   data/
-    maps/               # house_f1.js (andar de cima); house_f0.js (térreo) vem com as escadas
+    maps/               # house_f0.js (térreo), house_f1.js (andar de cima)
     objects.js          # definição dos objetos (tamanho, modelo) e dos tapetes
     strings/en.js       # todos os textos do jogo
 assets/                 # sprites/tilesets PNG, fontes, áudio (quando existirem)
@@ -118,19 +119,25 @@ tools/smoke.cjs         # smoke test com Playwright (seção 11)
 
 **Câmera e andares**
 - A câmera segue o jogador com suavização e fica limitada às bordas do mapa.
-- Renderizar **só o andar atual**. Trocar de andar = fade para preto (~300 ms) + troca de
-  mapa.
+- Renderizar **só o andar atual**. Trocar de andar = fade para preto (0,3 s) + troca de
+  mapa + fade de volta. Cada andar tem seu próprio mundo e sua arte pré-renderizada
+  (`main.js` guarda os dois); os dois andares usam as mesmas coordenadas, com a escada no
+  mesmo lugar.
 - Paredes ocupam **tiles inteiros** (`#` no mapa).
 - **Paredes recortadas (cutaway) por cômodo:** cada parede sabe quais cômodos ela esconde na
   tela. As paredes que escondem o cômodo onde o jogador está baixam (animação) para 8 px; as
   outras ficam em altura total (dá para ver a fachada da casa e os fundos de cada cômodo).
-  Paredes ou móveis altos que ainda cobrirem o jogador ficam semitransparentes.
+  Paredes ou móveis altos que ainda cobrirem o jogador ficam semitransparentes (teste por
+  pixel, com a máscara de cada sprite).
+- Coisas presas na parede (espelho, chuveiro) só em **paredes externas do fundo**, que
+  nunca baixam; numa parede que baixa elas ficariam flutuando.
 
 ## 6. Controles (teclado + mouse)
 
 | Ação | Teclado | Mouse |
 |---|---|---|
 | Andar | `WASD` / setas | Clique esquerdo no chão: anda até lá (pathfinding) |
+| Usar escada | Andar para dentro da escada | Clique na escada: anda até ela e troca de andar |
 | Correr | `Shift` (segurar) | — |
 | Interagir / examinar | `E` (objeto mais próximo, à frente) | Clique esquerdo no objeto: anda até ele e interage |
 | Avançar texto | `E` / `Espaço` / `Enter` | Clique esquerdo |
@@ -139,6 +146,8 @@ tools/smoke.cjs         # smoke test com Playwright (seção 11)
 | Debug | `F3` *(só com `?debug=1` na URL)* | — |
 
 - Mouse sobre um objeto interativo: contorno destacado, nome do objeto e cursor diferente.
+- Clique em um móvel: o personagem anda até perto dele (o clique é resolvido pelo pixel
+  desenhado, `renderer.pick`, não pelo chão atrás do móvel).
 - `WASD` é **relativo à tela** (W = subir na tela). Converter o vetor da tela para o mundo
   isométrico e normalizar (andar na diagonal não é mais rápido).
 - Velocidades em **tiles por segundo** (andar ≈ 3, correr ≈ 5), nunca em pixels por frame.
@@ -165,16 +174,15 @@ que está sozinho; como o prólogo termina; qualquer pista do apocalipse. No có
 personagem é só `player`. Nos textos, evitar nome e pronomes do protagonista e usar
 descrições neutras (`"A half-empty mug of coffee."`).
 
-**Planta:** o andar de cima já existe (`src/data/maps/house_f1.js`). O térreo entra junto
-com a mecânica de escadas; até lá a escada aparece, mas fica bloqueada.
+**Planta:** os dois andares existem e são ligados pela escada.
 
-Térreo (`house_f0`, proposta)
-- Hall de entrada com a porta da frente (por enquanto não abre; sair da casa ainda não faz
-  parte do prólogo)
-- Sala de estar: sofá, TV, mesa de centro, estante
-- Cozinha: geladeira, fogão, pia, mesa com cadeiras
-- Lavabo: vaso, pia
-- Escada para o andar de cima
+Térreo (`house_f0`, implementado; vai duas fileiras mais ao sul que o andar de cima)
+- Hall de entrada: porta da frente (desenhada na parede, ainda não abre; sair da casa não faz
+  parte do prólogo), cabideiro, capacho, banco com sapatos, planta, escada para cima
+- Sala de estar: sofá (de costas para a câmera, virado para a TV), TV desligada no rack,
+  mesa de centro, tapete, abajur de pé, estante, planta
+- Cozinha: geladeira, bancada, fogão, pia, mesa com 3 cadeiras, piso xadrez
+- Lavabo: pia com espelho (na parede externa), vaso
 
 Andar de cima (`house_f1`, implementado)
 - Quarto do protagonista: cama, criado-mudo com abajur, guarda-roupa, escrivaninha com
@@ -185,13 +193,17 @@ Andar de cima (`house_f1`, implementado)
 
 **Formato dos mapas:** grade ASCII dentro de um módulo JS (fácil de editar pelo celular),
 mais listas de objetos e tapetes. Veja `house_f1.js` como modelo:
-- `legend`: o que cada caractere é (`#` parede, `W` parede com janela, `.` `,` `:` pisos,
-  `d` vão de porta, `>` escada).
+- `legend`: o que cada caractere é (`#` parede, `W` parede com janela, `D` porta fechada na
+  parede, `.` `,` `:` `;` pisos, `d` vão de porta, `>` escada, espaço = lado de fora).
 - `rooms`: nome e papel de parede de cada cômodo (os cômodos são detectados sozinhos).
-- `objects`: `{ type, x, y, front }` — x/y é o canto da área ocupada; `front: 'x'` vira o
-  móvel para +x (por padrão a frente aponta para +y).
-- Móveis devem ficar encostados nas paredes do fundo (norte/oeste) ou soltos, com a frente
-  para +x ou +y; a câmera nunca vê o lado −x/−y.
+- `objects`: `{ type, x, y, front }` — x/y é o canto da área ocupada; `front` diz para onde
+  a frente do móvel aponta: `'y'` (padrão), `'x'`, `'-y'` ou `'-x'`.
+- A câmera nunca vê os lados −x/−y. Com a frente para `-x`/`-y`, vemos as costas do móvel
+  (ex.: sofá virado para a TV); use isso de propósito.
+- `stairs`: lista de escadas com a área (`x0..x1`, `y0..y1`), o visual (`dir: 'down'` =
+  vão com degraus descendo; `'up'` = objeto `stairs_up`), a `zone` onde o jogador entra, a
+  direção de entrada `enter` e o destino `to: { map, x, y, facing }`. O destino tem que
+  ficar **fora** da zona da outra escada.
 
 **Objetos e textos**
 - Todo móvel interativo tem pelo menos um texto de *examine* em `strings/en.js`.
@@ -217,11 +229,11 @@ Legenda: ✅ feito · 🚧 em andamento · 📋 planejado (aprovado) · 💡 ide
 |---|---|---|
 | Renderização isométrica + câmera | ✅ | Seção 5 |
 | Movimento pelo teclado (WASD/setas, correr) | ✅ | |
-| Clicar/tocar para andar (A* na grade) | ✅ | Toque funciona como clique |
+| Clicar/tocar para andar (A* na grade) | ✅ | Toque funciona como clique; clique em móvel anda até ele |
 | Colisão com paredes e móveis | ✅ | Caixa do jogador: meia-largura 0,2 tile |
 | Examinar/interagir + caixa de texto | 📋 | Mouse sobre o objeto, `E`, clique |
 | Portas (abrir/fechar) | 📋 | |
-| Escadas / troca de andar | 📋 | Com fade |
+| Escadas / troca de andar | ✅ | Andar para dentro ou clicar; fade 0,3 s |
 | Paredes recortadas (cutaway) | ✅ | Por cômodo + transparência |
 | Tela inicial + dica de controles | ✅ | Mostra o `BUILD` |
 | Menu de pausa | 📋 | Resume / Controls |
@@ -254,8 +266,9 @@ Ao concluir ou mudar uma mecânica, atualizar esta tabela **no mesmo commit**.
 - Servir localmente com `python3 -m http.server 8000`.
 - Smoke test: `node tools/smoke.cjs <pasta-de-saída>` (usa o Playwright já instalado no
   ambiente cloud; não reinstalar). Ele abre o jogo, clica para começar, anda com o teclado e
-  por cliques pelos cômodos, salva screenshots e falha se a página registrar erros. **Olhar**
-  os screenshots antes de afirmar que algo visual funciona.
+  por cliques por todos os cômodos dos dois andares, desce e sobe a escada (clique e
+  teclado), salva screenshots e falha se a página registrar erros ou se algum passo não
+  chegar onde devia. **Olhar** os screenshots antes de afirmar que algo visual funciona.
 - Para inspecionar detalhes, usar viewport 1920×1080 (escala 4) e `?debug=1`.
 - Testar numa janela 16:9 e numa proporção mais estreita (celular deitado) para conferir a
   escala e o letterbox.
@@ -294,3 +307,7 @@ Ao concluir ou mudar uma mecânica, atualizar esta tabela **no mesmo commit**.
   caixas 3D rasterizadas; personagem provisório (cabelo escuro, camiseta verde-azulada,
   jeans) até o protagonista ser definido; toque já funciona como clique; no celular em pé,
   a tela inicial sugere girar o aparelho.
+- **2026-12-01** — Térreo + escadas: o térreo é maior que o andar de cima (hall de entrada
+  ao sul) e a escada fica no mesmo lugar nos dois andares; a porta da frente é parte da
+  parede (fechada); itens de parede só em paredes externas do fundo; cliques usam o pixel
+  desenhado para saber em qual móvel/escada o jogador clicou.

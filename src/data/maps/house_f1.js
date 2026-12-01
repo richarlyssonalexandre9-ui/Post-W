@@ -5,14 +5,14 @@
 // back walls (top of the screen).
 //
 // Legend: '#' wall, 'W' wall with window, '.' wood floor, ',' bathroom tiles,
-// ':' old boards, 'd' doorway, '>' stairs (going down; not usable yet).
+// ':' old boards, 'd' doorway, '>' stairwell going down.
 
 export default {
   id: 'house_f1',
   floor: 1,
   legend: {
     '#': { kind: 'wall' },
-    'W': { kind: 'wall', window: true },
+    'W': { kind: 'wall', feature: 'window' },
     '.': { kind: 'floor', floor: 'wood' },
     ',': { kind: 'floor', floor: 'tile' },
     ':': { kind: 'floor', floor: 'boards' },
@@ -39,8 +39,16 @@ export default {
     { id: 'hallway', at: [8, 6], wall: 'paintCream' },
     { id: 'storage', at: [3, 8], wall: 'paintGrey' },
   ],
-  // Stairwell going down to the ground floor (visual only for now).
-  stairs: { x0: 9, y0: 7, x1: 11, y1: 10, steps: 12, drop: 56 },
+  // Stairs: footprint (x0..x1, y0..y1), how they look ('down' = stairwell), and the link.
+  // Walking into `zone` in the `enter` direction (or clicking the stairs) changes floor.
+  stairs: [
+    {
+      x0: 9, y0: 7, x1: 11, y1: 10, dir: 'down', steps: 12, drop: 56,
+      zone: { x0: 9.2, y0: 6.45, x1: 10.8, y1: 6.9 },
+      enter: [0, 1],
+      to: { map: 'house_f0', x: 10, y: 10.75, facing: 'SW' },
+    },
+  ],
   // x, y = footprint corner (smallest x and y), in tiles.
   objects: [
     // Bedroom

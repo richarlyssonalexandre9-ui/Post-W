@@ -18,7 +18,22 @@ export function createPlayer(spawn) {
     stuck: 0,
     room: -1,
     distance: 0,
+    intent: { x: 0, y: 0 }, // direction the player is trying to move (world, normalized)
+    stairsTarget: null, // stairs the player clicked on
+    stairsArmed: true,
   };
+}
+
+export function placePlayer(p, x, y, facing) {
+  p.x = x;
+  p.y = y;
+  p.facing = facing || p.facing;
+  p.path = [];
+  p.target = null;
+  p.stairsTarget = null;
+  p.stairsArmed = false;
+  p.moving = false;
+  p.anim = 0;
 }
 
 // Click-to-move. Returns the final destination, or null if nothing reachable.
@@ -51,6 +66,7 @@ export function updatePlayer(p, world, input, dt) {
     // Keyboard wins over a click path. Screen right = world (1,-1), screen down = world (1,1).
     p.path = [];
     p.target = null;
+    p.stairsTarget = null;
     const wx = mv.x + mv.y;
     const wy = mv.y - mv.x;
     const len = Math.hypot(wx, wy);
@@ -72,6 +88,9 @@ export function updatePlayer(p, world, input, dt) {
       dy = (ddy / dist) * step;
     }
   }
+
+  const want = Math.hypot(dx, dy);
+  p.intent = want ? { x: dx / want, y: dy / want } : { x: 0, y: 0 };
 
   let moved = 0;
   if (dx || dy) {

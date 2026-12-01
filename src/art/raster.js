@@ -173,8 +173,10 @@ export function rasterize(boxes, opts = {}) {
   const ctx = canvas.getContext('2d');
   const img = ctx.createImageData(W, H);
   const d = img.data;
+  const mask = new Uint8Array(N); // 1 where the sprite has a visible pixel (picking, x-ray)
   for (let k = 0; k < N; k++) {
     const o = k * 4;
+    if (hex[k] || glassHex[k] || outlineHex[k]) mask[k] = 1;
     if (hex[k]) {
       let [r, g, b] = rgb(hex[k]);
       if (glassHex[k]) {
@@ -194,5 +196,13 @@ export function rasterize(boxes, opts = {}) {
     }
   }
   ctx.putImageData(img, 0, 0);
-  return { canvas, left, top, w: W, h: H };
+  return { canvas, left, top, w: W, h: H, mask };
+}
+
+// True if the sprite has a visible pixel at sprite-local (px, py).
+export function spriteHit(sprite, px, py) {
+  px = Math.floor(px);
+  py = Math.floor(py);
+  if (px < 0 || py < 0 || px >= sprite.w || py >= sprite.h) return false;
+  return sprite.mask[py * sprite.w + px] === 1;
 }
