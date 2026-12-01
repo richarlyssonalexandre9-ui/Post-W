@@ -70,8 +70,8 @@ src/
   world/                # world.js (mapa, cômodos, paredes, colisão), collision.js, pathfinding.js
   entities/             # player.js
   systems/              # stairs.js (troca de andar), interaction.js (examinar); próxima: portas
-  ui/                   # font.js (fonte bitmap), hud.js (tela inicial, dicas, rótulos),
-                        # dialog.js (caixa de texto), debug.js
+  ui/                   # font.js (fonte bitmap), menu.js (menu principal), hud.js (dicas,
+                        # rótulos), dialog.js (caixa de texto), debug.js
   art/                  # palette.js, raster.js (rasterizador de caixas), floors.js, walls.js,
                         # furniture.js (orientação + montagem), character.js, markers.js
     models/             # modelos dos móveis: rooms.js, kitchen-bath.js, stairs.js, helpers.js
@@ -87,7 +87,7 @@ tools/smoke.cjs         # smoke test com Playwright (seção 11)
 ## 5. Direção de arte e renderização
 
 **Resolução, escala e zoom**
-- A interface (textos, caixa de texto, tela inicial) usa uma tela lógica de **480×270**
+- A interface (textos, caixa de texto, menu) usa uma tela lógica de **480×270**
   (16:9), ampliada por um fator **inteiro** `S` para caber na tela, com letterbox escuro.
 - O canvas tem o tamanho real em pixels do aparelho (`480·S × 270·S`). O mundo é desenhado
   com outro fator inteiro `k` = pixels do aparelho por pixel da arte. **Zoom = k / S**:
@@ -170,8 +170,12 @@ tools/smoke.cjs         # smoke test com Playwright (seção 11)
   testar pelo link antes de existirem controles de toque de verdade.
 - `preventDefault` nas setas e no espaço (evita rolar a página) e no menu de contexto do
   canvas.
-- Tela inicial "Click to start" (dá foco ao jogo e, no futuro, libera o áudio), mostrando a
-  versão (`BUILD`).
+- **Menu principal** (básico, `src/ui/menu.js`): título, "New Game" e "Controls" sobre a
+  casa escurecida, com a versão (`BUILD`) no canto. `W`/`S` ou setas escolhem, `Enter`/`E`/
+  `Espaço` confirmam, `Esc` volta; o mouse seleciona ao passar e confirma no clique; no
+  celular, toca-se na opção. "Controls" mostra a tabela de controles; "New Game" faz fade e
+  começa no quarto. A primeira interação com o menu dá foco ao jogo (e, no futuro, libera o
+  áudio). Ainda não dá para voltar ao menu durante o jogo (isso vem com o menu de pausa).
 
 ## 7. Primeiro cenário: o prólogo na casa
 
@@ -250,7 +254,8 @@ Legenda: ✅ feito · 🚧 em andamento · 📋 planejado (aprovado) · 💡 ide
 | Portas (abrir/fechar) | 📋 | |
 | Escadas / troca de andar | ✅ | Andar para dentro ou clicar; fade 0,3 s |
 | Paredes recortadas (cutaway) | ✅ | Por cômodo + transparência |
-| Tela inicial + dica de controles | ✅ | Mostra o `BUILD` |
+| Menu principal (básico) | ✅ | New Game / Controls; mostra o `BUILD` |
+| Dica de controles no jogo | ✅ | Some depois de andar um pouco |
 | Menu de pausa | 📋 | Resume / Controls |
 | Interruptores de luz | 💡 | |
 | Inventário | 💡 | Tecla `I` reservada |
@@ -280,7 +285,8 @@ Ao concluir ou mudar uma mecânica, atualizar esta tabela **no mesmo commit**.
 
 - Servir localmente com `python3 -m http.server 8000`.
 - Smoke test: `node tools/smoke.cjs <pasta-de-saída>` (usa o Playwright já instalado no
-  ambiente cloud; não reinstalar). Ele abre o jogo, clica para começar, anda com o teclado e
+  ambiente cloud; não reinstalar). Ele abre o jogo, testa o menu (Controls e volta pelo
+  teclado, New Game pelo mouse), anda com o teclado e
   por cliques por todos os cômodos dos dois andares, desce e sobe a escada (clique e
   teclado), examina a cama (clique e `E`), testa o zoom pela rodinha, salva screenshots e
   falha se a página registrar erros ou se algum passo não chegar onde devia. **Olhar** os screenshots antes de afirmar que algo visual funciona.
@@ -330,3 +336,5 @@ Ao concluir ou mudar uma mecânica, atualizar esta tabela **no mesmo commit**.
   fotos/notícias/nomes); clicar num móvel anda até o lado dele no mesmo cômodo; o canvas
   passou a usar a resolução real do aparelho, com o mundo em escala inteira (zoom pela
   rodinha, 1x–3x) e a interface sempre em 480×270.
+- **2026-12-01** — Menu principal básico no lugar da tela "Click to start": New Game e
+  Controls (será melhorado depois; Continue/opções entram quando houver salvar/configurações).

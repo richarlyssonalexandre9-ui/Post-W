@@ -58,10 +58,22 @@ async function main() {
 
   await page.goto(`http://localhost:${port}/`);
   await page.waitForTimeout(800);
-  await shot('01-title.png');
+  await shot('01-menu.png');
 
-  await page.mouse.click(480, 270);
-  await page.waitForTimeout(300);
+  // Main menu: keyboard to "Controls" and back, then the mouse on "New Game".
+  const menu = () => page.evaluate(() => ({ mode: window.__game.game.mode, screen: window.__game.game.menu.screen }));
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(200);
+  expect((await menu()).screen === 'controls', 'Down + Enter should open the Controls screen');
+  await shot('01-menu-controls.png');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(200);
+  expect((await menu()).screen === 'main', 'Esc should go back to the main menu');
+  const newGame = await page.evaluate(() => window.__game.menuItemClient('new_game'));
+  await page.mouse.click(newGame.x, newGame.y);
+  await page.waitForTimeout(900);
+  expect((await menu()).mode === 'play', 'clicking New Game should start the game');
   await shot('02-start.png');
   console.log('start', await state());
 
