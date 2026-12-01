@@ -1,0 +1,34 @@
+// Logical resolution (scaled up by an integer factor on screen).
+export const VIEW_W = 480;
+export const VIEW_H = 270;
+
+// Isometric grid: a floor tile is a 32x16 diamond, 1 tile ~ 1 meter.
+export const TILE_W = 32;
+export const TILE_H = 16;
+
+// Walls (in pixels of height).
+export const WALL_H = 48;
+export const WALL_CUT_H = 8;
+export const WALL_ANIM_SPEED = 240; // px per second
+
+// Player.
+export const WALK_SPEED = 3; // tiles per second
+export const RUN_SPEED = 5; // tiles per second
+export const PLAYER_RADIUS = 0.2; // half-size of the collision box, in tiles
+export const PLAYER_HEIGHT = 32; // px, used for depth sorting
+
+export const FIXED_STEP = 1 / 60;
+export const BG_COLOR = '#16141b';
+
+// Keybindings use KeyboardEvent.code (physical keys, layout independent).
+export const KEYS = {
+  up: ['KeyW', 'ArrowUp'],
+  down: ['KeyS', 'ArrowDown'],
+  left: ['KeyA', 'ArrowLeft'],
+  right: ['KeyD', 'ArrowRight'],
+  run: ['ShiftLeft', 'ShiftRight'],
+  interact: ['KeyE'],
+  confirm: ['KeyE', 'Space', 'Enter'],
+  pause: ['Escape'],
+  debug: ['F3'],
+};
