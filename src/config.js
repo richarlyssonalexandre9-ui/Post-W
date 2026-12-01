@@ -17,6 +17,13 @@ export const RUN_SPEED = 5; // tiles per second
 export const PLAYER_RADIUS = 0.2; // half-size of the collision box, in tiles
 export const PLAYER_HEIGHT = 32; // px, used for depth sorting
 
+// Camera zoom (mouse wheel): world pixels are drawn at an integer number of device pixels,
+// from 1x (default, the whole floor fits) up to ZOOM_MAX times that.
+export const ZOOM_MAX = 3;
+
+// Interaction.
+export const REACH = 0.6; // max distance (tiles) from the player to an object's footprint
+
 export const FIXED_STEP = 1 / 60;
 export const BG_COLOR = '#16141b';
 

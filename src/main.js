@@ -1,20 +1,24 @@
-import { FIXED_STEP, VIEW_W, VIEW_H } from './config.js';
+import { FIXED_STEP, VIEW_W, VIEW_H, ZOOM_MAX } from './config.js';
 import { createScreen } from './engine/screen.js';
 import { createRenderer } from './engine/renderer.js';
 import { createInput } from './input/input.js';
 import { startLoop } from './core/loop.js';
+import { t } from './core/i18n.js';
 import { createWorld } from './world/world.js';
 import { createPlayer, updatePlayer, walkTo, placePlayer } from './entities/player.js';
 import { stairsAt, stairsEntry, checkStairs } from './systems/stairs.js';
+import { isInteractive, inReach, nearestInteractive, faceObject, approachPoint, objectName, objectText } from './systems/interaction.js';
 import { buildCharacterFrames } from './art/character.js';
-import { drawTitle, drawHint } from './ui/hud.js';
-import { drawDebug, drawDebugFloor } from './ui/debug.js';
+import { drawTitle, drawHint, drawObjectLabel } from './ui/hud.js';
+import { openDialog, updateDialog, drawDialog } from './ui/dialog.js';
+import { drawDebugText, drawDebugWorld } from './ui/debug.js';
 import houseDownstairs from './data/maps/house_f0.js';
 import houseUpstairs from './data/maps/house_f1.js';
 
 const MAPS = { house_f0: houseDownstairs, house_f1: houseUpstairs };
 const START_MAP = 'house_f1';
 const FADE_TIME = 0.3; // seconds for each half of a floor change
+const ARRIVE_REACH = 0.75; // how close a click-to-examine walk must end to the object
 
 const params = new URLSearchParams(location.search);
 const DEBUG_ALLOWED = params.has('debug');
@@ -23,11 +27,17 @@ const screen = createScreen(document.getElementById('game'));
 const input = createInput(screen);
 buildCharacterFrames();
 
+// Zoom: k = device pixels per world pixel (integer), S = device pixels per UI pixel.
+const view = {
+  k: screen.scale,
+  get S() { return screen.scale; },
+};
+
 // Every floor keeps its own world state and pre-rendered art.
 const floors = {};
 for (const [id, map] of Object.entries(MAPS)) {
   const world = createWorld(map);
-  floors[id] = { world, renderer: createRenderer(screen.ctx, world) };
+  floors[id] = { world, renderer: createRenderer(screen.ctx, world, view) };
 }
 
 const start = floors[START_MAP];
@@ -36,12 +46,17 @@ const player = createPlayer(start.world.spawn);
 const game = {
   mode: 'title',
   time: 0,
+  view,
   world: start.world,
   renderer: start.renderer,
   player,
   touch: window.matchMedia('(pointer: coarse)').matches,
   marker: null,
   hoverTile: null,
+  hoverObject: null, // interactive object under the mouse
+  nearObject: null, // interactive object E would examine
+  highlight: null, // object drawn with a light outline
+  dialog: null, // open text box
   hintAlpha: 1,
   debug: DEBUG_ALLOWED,
   transition: null, // { phase: 'out' | 'in', t, to }
@@ -61,20 +76,63 @@ function enterFloor(mapId, x, y, facing) {
 enterFloor(START_MAP, player.x, player.y, player.facing);
 player.stairsArmed = true;
 
+// --- Zoom ----------------------------------------------------------------------------
+
+let lastS = screen.scale;
+
+function setZoom(k) {
+  const S = screen.scale;
+  const nk = Math.max(S, Math.min(S * ZOOM_MAX, k));
+  if (nk === view.k) return;
+  game.renderer.zoomChanged(view.k, nk);
+  view.k = nk;
+}
+
+function updateZoom() {
+  // Window resized: keep the same zoom factor.
+  if (screen.scale !== lastS) {
+    view.k = Math.max(screen.scale, Math.round((view.k / lastS) * screen.scale));
+    lastS = screen.scale;
+    game.renderer.updateCamera(player, 0, true);
+  }
+  const steps = input.zoomSteps();
+  if (steps) setZoom(view.k + steps);
+}
+
+// --- Interaction ---------------------------------------------------------------------
+
+function examine(o) {
+  faceObject(player, o);
+  player.path = [];
+  player.target = null;
+  player.examineTarget = null;
+  game.marker = null;
+  game.dialog = openDialog(objectName(o), objectText(o));
+}
+
 function handleClick() {
   const { world, renderer } = game;
   const vx = input.pointer.clickX;
   const vy = input.pointer.clickY;
   game.touch = input.pointer.type !== 'mouse';
 
-  // What was clicked: an object (walk up to it), stairs (walk to them and use them), or the floor.
+  // What was clicked: an object (walk up to it; examine it if it is interactive),
+  // stairs (walk to them and use them), or the floor.
   let target = renderer.viewToWorld(vx, vy);
   let stairs = null;
+  let object = null;
   const hit = renderer.pick(vx, vy);
   if (hit && hit.kind === 'object') {
     const o = hit.object;
-    target = { x: (o.x0 + o.x1) / 2, y: (o.y0 + o.y1) / 2 };
-    stairs = stairsAt(world, target.x, target.y);
+    stairs = stairsAt(world, (o.x0 + o.x1) / 2, (o.y0 + o.y1) / 2);
+    if (!stairs) {
+      if (isInteractive(o) && inReach(player, o)) {
+        examine(o);
+        return;
+      }
+      object = o;
+      target = approachPoint(world, o, player);
+    }
   } else {
     stairs = stairsAt(world, target.x, target.y);
   }
@@ -82,7 +140,68 @@ function handleClick() {
 
   const dest = walkTo(player, world, target.x, target.y);
   player.stairsTarget = dest ? stairs : null;
+  player.examineTarget = dest && object && isInteractive(object) ? object : null;
   game.marker = dest ? { x: dest.x, y: dest.y, t: 0 } : null;
+}
+
+function updatePlay(dt) {
+  if (DEBUG_ALLOWED && input.pressed('debug')) game.debug = !game.debug;
+
+  if (game.dialog) {
+    game.dialog = updateDialog(game.dialog, input, dt);
+    return;
+  }
+
+  if (input.pointer.clicked) handleClick();
+  else if (input.pressed('interact') && game.nearObject) {
+    examine(game.nearObject);
+    return;
+  }
+
+  updatePlayer(player, game.world, input, dt);
+
+  // Arrived next to an object the player clicked on.
+  const o = player.examineTarget;
+  if (o && !player.path.length) {
+    player.examineTarget = null;
+    if (inReach(player, o, ARRIVE_REACH)) {
+      examine(o);
+      return;
+    }
+  }
+
+  const link = checkStairs(game.world, player);
+  if (link) {
+    game.transition = { phase: 'out', t: 0, to: link.to };
+    player.path = [];
+    player.target = null;
+    player.moving = false;
+    player.anim = 0;
+    game.marker = null;
+  }
+
+  // Controls hint fades out once the player has walked around a bit.
+  if (player.distance > 6) game.hintAlpha = Math.max(0, game.hintAlpha - dt);
+}
+
+function updateHover() {
+  const { world, renderer } = game;
+  game.hoverTile = null;
+  game.hoverObject = null;
+  game.nearObject = null;
+  const playing = game.mode === 'play' && !game.transition && !game.dialog;
+  if (playing && input.pointer.inside && input.pointer.type === 'mouse') {
+    const hit = renderer.pick(input.pointer.x, input.pointer.y);
+    if (hit && hit.kind === 'object' && isInteractive(hit.object)) game.hoverObject = hit.object;
+    else {
+      const w = renderer.viewToWorld(input.pointer.x, input.pointer.y);
+      const tile = world.tileAt(Math.floor(w.x), Math.floor(w.y));
+      if (tile && (tile.kind === 'floor' || tile.kind === 'door')) game.hoverTile = tile;
+    }
+  }
+  if (playing && !game.touch) game.nearObject = nearestInteractive(world, player);
+  game.highlight = game.hoverObject || game.nearObject;
+  screen.canvas.style.cursor = game.hoverObject ? 'pointer' : 'default';
 }
 
 function update(dt) {
@@ -105,40 +224,18 @@ function update(dt) {
       if (input.pointer.clicked) game.touch = input.pointer.type !== 'mouse';
     }
   } else {
-    if (DEBUG_ALLOWED && input.pressed('debug')) game.debug = !game.debug;
-    if (input.pointer.clicked) handleClick();
-
-    updatePlayer(player, game.world, input, dt);
-
-    const link = checkStairs(game.world, player);
-    if (link) {
-      game.transition = { phase: 'out', t: 0, to: link.to };
-      player.path = [];
-      player.target = null;
-      player.moving = false;
-      player.anim = 0;
-      game.marker = null;
-    }
-
-    // Controls hint fades out once the player has walked around a bit.
-    if (player.distance > 6) game.hintAlpha = Math.max(0, game.hintAlpha - dt);
+    updatePlay(dt);
   }
+
+  if (game.mode === 'play') updateZoom();
 
   const { world, renderer } = game;
   if (game.marker) game.marker.t += dt;
-
   const room = world.roomAt(player.x, player.y);
   if (room >= 0) player.room = room;
   world.updateWalls(dt, player.room);
   renderer.updateCamera(player, dt);
-
-  // Hovered tile (mouse only).
-  game.hoverTile = null;
-  if (game.mode === 'play' && !game.transition && input.pointer.inside && input.pointer.type === 'mouse') {
-    const w = renderer.viewToWorld(input.pointer.x, input.pointer.y);
-    const t = world.tileAt(Math.floor(w.x), Math.floor(w.y));
-    if (t && (t.kind === 'floor' || t.kind === 'door')) game.hoverTile = t;
-  }
+  updateHover();
 
   input.endStep();
 }
@@ -147,12 +244,21 @@ let fps = 60;
 function render(dt) {
   if (dt > 0) fps += (1 / dt - fps) * 0.05;
   const ctx = screen.ctx;
-  const underlay = game.debug && game.mode === 'play' ? (c, cx, cy) => drawDebugFloor(c, game, cx, cy) : null;
+  const underlay = game.debug && game.mode === 'play' ? (c) => drawDebugWorld(c, game) : null;
   game.renderer.draw(game, dt, underlay);
+
+  screen.uiTransform();
   if (game.mode === 'title') drawTitle(ctx, game);
   else {
-    drawHint(ctx, game);
-    if (game.debug) drawDebug(ctx, game, game.renderer, fps);
+    const h = game.highlight;
+    if (h) {
+      const v = game.renderer.worldToView((h.x0 + h.x1) / 2, (h.y0 + h.y1) / 2, h.z1);
+      const name = objectName(h);
+      drawObjectLabel(ctx, h === game.hoverObject ? name : t('hint.examine', { name }), v.x, v.y);
+    }
+    if (game.dialog) drawDialog(ctx, game.dialog);
+    else drawHint(ctx, game);
+    if (game.debug) drawDebugText(ctx, game, fps);
   }
   const tr = game.transition;
   if (tr) {
@@ -168,6 +274,7 @@ startLoop(update, render, FIXED_STEP);
 window.__game = {
   game,
   player,
+  view,
   get world() {
     return game.world;
   },

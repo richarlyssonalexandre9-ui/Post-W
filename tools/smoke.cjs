@@ -48,6 +48,12 @@ async function main() {
     await page.mouse.click(c.x, c.y);
   };
   const expect = (cond, msg) => { if (!cond) failures.push(msg); };
+  // Clicks on furniture open its text box; close it so the next steps can move again.
+  const closeDialog = () => page.keyboard.press('Escape');
+  const dialog = () => page.evaluate(() => {
+    const d = window.__game.game.dialog;
+    return d ? { title: d.title, text: d.pages.flat().join(' ') } : null;
+  });
   const failures = [];
 
   await page.goto(`http://localhost:${port}/`);
@@ -71,11 +77,35 @@ async function main() {
   for (const [i, [x, y, room]] of upstairs.entries()) {
     await clickWorld(x, y);
     await page.waitForTimeout(4500);
+    await closeDialog();
     const st = await state();
     console.log('walk to', [x, y], st);
     expect(st.room === room, `expected to reach ${room}, got ${st.room}`);
     await shot(`04-walk-${i + 1}.png`);
   }
+
+  // Examine: click the bed (walks there and opens the text box), close it, then use E.
+  await clickWorld(3.6, 2.5);
+  await page.waitForTimeout(4000);
+  await closeDialog();
+  await clickWorld(2.0, 2.0, 10);
+  await page.waitForTimeout(3500);
+  let d = await dialog();
+  console.log('click bed ->', d);
+  expect(d && d.title === 'Bed', 'clicking the bed should open its text box');
+  await page.waitForTimeout(1200);
+  await shot('05-examine-click.png');
+  await page.keyboard.press('KeyE');
+  await page.waitForTimeout(200);
+  expect(!(await dialog()), 'E should close the text box once the text is complete');
+  await page.keyboard.press('KeyE');
+  await page.waitForTimeout(300);
+  d = await dialog();
+  console.log('E near bed ->', d && d.title);
+  expect(d && d.title, 'E next to furniture should open a text box');
+  await closeDialog();
+  await page.waitForTimeout(200);
+  expect(!(await dialog()), 'Esc should close the text box');
 
   // Go down: back to the hallway, then click on the stairwell.
   await clickWorld(8, 6.5);
@@ -86,12 +116,14 @@ async function main() {
   console.log('stairs down', st);
   expect(st.map === 'house_f0', 'clicking the stairwell should lead to the ground floor');
   await shot('05-ground-arrival.png');
+  await closeDialog();
 
   // Downstairs: click-to-move through the rooms.
   const downstairs = [[8.5, 4.0, 'kitchen'], [3.0, 5.5, 'living_room'], [2.5, 9.3, 'half_bath'], [7.0, 11.3, 'hall']];
   for (const [i, [x, y, room]] of downstairs.entries()) {
     await clickWorld(x, y);
     await page.waitForTimeout(5000);
+    await closeDialog();
     st = await state();
     console.log('walk to', [x, y], st);
     expect(st.room === room, `expected to reach ${room}, got ${st.room}`);
@@ -116,6 +148,25 @@ async function main() {
   st = await state();
   console.log('stairs down (keyboard)', st);
   expect(st.map === 'house_f0', 'holding S at the top of the stairs should go down');
+
+  // Zoom with the mouse wheel.
+  const zoom = () => page.evaluate(() => window.__game.view.k / window.__game.view.S);
+  const z0 = await zoom();
+  await page.mouse.move(480, 270);
+  await page.mouse.wheel(0, -100);
+  await page.waitForTimeout(150);
+  await page.mouse.wheel(0, -100);
+  await page.waitForTimeout(300);
+  const z1 = await zoom();
+  console.log('zoom', z0, '->', z1);
+  expect(z1 > z0, 'wheel up should zoom in');
+  await shot('08-zoom-in.png');
+  for (let i = 0; i < 6; i++) {
+    await page.mouse.wheel(0, 100);
+    await page.waitForTimeout(80);
+  }
+  await page.waitForTimeout(300);
+  expect((await zoom()) === 1, 'wheel down should zoom back out to 1x');
 
   await browser.close();
   server.close();
