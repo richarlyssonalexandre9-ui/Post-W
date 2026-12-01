@@ -10,6 +10,8 @@ export function createInput(screen) {
   const down = new Set();
   const pressed = new Set();
   const pointer = { x: 0, y: 0, inside: false, type: 'mouse', clicked: false, clickX: 0, clickY: 0 };
+  let wheel = 0; // accumulated wheel delta (trackpads send many small deltas)
+  let zoomSteps = 0; // +1 = zoom in, -1 = zoom out, consumed by the next update step
 
   window.addEventListener('keydown', (e) => {
     if (BLOCKED.has(e.code)) e.preventDefault();
@@ -41,6 +43,23 @@ export function createInput(screen) {
     pointer.clicked = true;
   });
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const unit = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? 400 : 1; // lines / pages -> px
+    const delta = e.deltaY * unit;
+    if (Math.abs(delta) >= 50) {
+      // A mouse wheel notch: exactly one step.
+      zoomSteps += delta < 0 ? 1 : -1;
+      wheel = 0;
+      return;
+    }
+    // Trackpads send many small deltas: add them up.
+    wheel += delta;
+    if (Math.abs(wheel) >= 80) {
+      zoomSteps += wheel < 0 ? 1 : -1;
+      wheel = 0;
+    }
+  }, { passive: false });
 
   const anyOf = (set, action) => KEYS[action].some((code) => set.has(code));
 
@@ -49,6 +68,7 @@ export function createInput(screen) {
     held: (action) => anyOf(down, action),
     pressed: (action) => anyOf(pressed, action),
     anyKeyPressed: () => pressed.size > 0,
+    zoomSteps: () => zoomSteps,
     // Screen-space direction: x right, y down (each -1..1).
     moveVector() {
       return {
@@ -60,6 +80,7 @@ export function createInput(screen) {
     endStep() {
       pressed.clear();
       pointer.clicked = false;
+      zoomSteps = 0;
     },
   };
 }

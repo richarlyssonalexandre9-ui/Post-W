@@ -98,6 +98,7 @@ export function createWorld(map) {
       type: o.type,
       model: def.model,
       size: def.size,
+      textKey: o.examine || o.type, // texts: object.<textKey>.name / .examine in strings/en.js
       front,
       solid: def.solid !== false,
       x0: o.x,

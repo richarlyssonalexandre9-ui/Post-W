@@ -69,8 +69,9 @@ src/
   input/                # input.js: camada de ações (teclado + pointer)
   world/                # world.js (mapa, cômodos, paredes, colisão), collision.js, pathfinding.js
   entities/             # player.js
-  systems/              # stairs.js (troca de andar); próximas: interação, portas
-  ui/                   # font.js (fonte bitmap), hud.js (tela inicial, dicas), debug.js
+  systems/              # stairs.js (troca de andar), interaction.js (examinar); próxima: portas
+  ui/                   # font.js (fonte bitmap), hud.js (tela inicial, dicas, rótulos),
+                        # dialog.js (caixa de texto), debug.js
   art/                  # palette.js, raster.js (rasterizador de caixas), floors.js, walls.js,
                         # furniture.js (orientação + montagem), character.js, markers.js
     models/             # modelos dos móveis: rooms.js, kitchen-bath.js, stairs.js, helpers.js
@@ -85,11 +86,17 @@ tools/smoke.cjs         # smoke test com Playwright (seção 11)
 
 ## 5. Direção de arte e renderização
 
-**Resolução e escala**
-- Resolução lógica de **480×270** (16:9), ampliada por um fator **inteiro** para caber na
-  tela, com letterbox escuro nas sobras.
-- Pixel-perfect: `ctx.imageSmoothingEnabled = false`, CSS `image-rendering: pixelated` e
-  posições finais de desenho (inclusive a da câmera) arredondadas para inteiros.
+**Resolução, escala e zoom**
+- A interface (textos, caixa de texto, tela inicial) usa uma tela lógica de **480×270**
+  (16:9), ampliada por um fator **inteiro** `S` para caber na tela, com letterbox escuro.
+- O canvas tem o tamanho real em pixels do aparelho (`480·S × 270·S`). O mundo é desenhado
+  com outro fator inteiro `k` = pixels do aparelho por pixel da arte. **Zoom = k / S**:
+  começa em 1x (o andar inteiro cabe) e a rodinha do mouse muda `k` de 1 em 1, até
+  `ZOOM_MAX` (3x). Como `k` é sempre inteiro, a pixel art fica nítida em qualquer zoom.
+- Pixel-perfect: `ctx.imageSmoothingEnabled = false`, CSS `image-rendering: pixelated`,
+  sprites em posições inteiras da arte e câmera arredondada para pixels do aparelho.
+- Unidades: "px do mundo" (arte/projeção iso) e "px da UI" (480×270). Conversões ficam no
+  `renderer.js` (`viewToWorld`, `worldToView`, `pick`).
 
 **Grade isométrica**
 - Projeção 2:1. Tile de piso de **32×16 px** (losango); 1 tile ≈ 1 metro.
@@ -139,13 +146,16 @@ tools/smoke.cjs         # smoke test com Playwright (seção 11)
 | Andar | `WASD` / setas | Clique esquerdo no chão: anda até lá (pathfinding) |
 | Usar escada | Andar para dentro da escada | Clique na escada: anda até ela e troca de andar |
 | Correr | `Shift` (segurar) | — |
-| Interagir / examinar | `E` (objeto mais próximo, à frente) | Clique esquerdo no objeto: anda até ele e interage |
-| Avançar texto | `E` / `Espaço` / `Enter` | Clique esquerdo |
-| Pausar / voltar | `Esc` | — |
+| Interagir / examinar | `E` (objeto mais próximo, de preferência o que está à frente) | Clique no objeto: anda até ele e examina |
+| Avançar / fechar texto | `E` / `Espaço` / `Enter` (1º mostra tudo, 2º fecha); `Esc` fecha | Clique |
+| Zoom | — | Rodinha do mouse (1 degrau por "clique" da rodinha) |
+| Pausar / voltar | `Esc` *(pausa ainda não existe)* | — |
 | Inventário | `I` *(reservado; ainda não existe)* | — |
 | Debug | `F3` *(só com `?debug=1` na URL)* | — |
 
-- Mouse sobre um objeto interativo: contorno destacado, nome do objeto e cursor diferente.
+- Mouse sobre um objeto interativo: contorno claro, nome do objeto e cursor de mãozinha.
+  Sem mouse em cima, o objeto que o `E` examinaria fica com contorno e o rótulo
+  `[E] Nome`. No toque não há rótulo: tocar no móvel já anda até ele e examina.
 - Clique em um móvel: o personagem anda até perto dele (o clique é resolvido pelo pixel
   desenhado, `renderer.pick`, não pelo chão atrás do móvel).
 - `WASD` é **relativo à tela** (W = subir na tela). Converter o vetor da tela para o mundo
@@ -206,7 +216,11 @@ mais listas de objetos e tapetes. Veja `house_f1.js` como modelo:
   ficar **fora** da zona da outra escada.
 
 **Objetos e textos**
-- Todo móvel interativo tem pelo menos um texto de *examine* em `strings/en.js`.
+- Um objeto é interativo quando `strings/en.js` tem `object.<chave>.examine` (e
+  `object.<chave>.name` para o título). A chave é o `type` do objeto, ou o campo `examine`
+  do objeto no mapa, para dar um texto próprio (ex.: a estante da sala usa `'bookshelf'`).
+- Textos curtos (1–2 frases, cabem em 3 linhas da caixa); a caixa quebra em páginas se
+  precisar.
 - Casa "vivida", mas genérica: sem marcas reais, nomes de pessoas, cidades ou datas.
 - Objetos com estado simples entram quando a mecânica existir (porta aberta/fechada, luz
   acesa/apagada, TV ligada/desligada).
@@ -231,7 +245,8 @@ Legenda: ✅ feito · 🚧 em andamento · 📋 planejado (aprovado) · 💡 ide
 | Movimento pelo teclado (WASD/setas, correr) | ✅ | |
 | Clicar/tocar para andar (A* na grade) | ✅ | Toque funciona como clique; clique em móvel anda até ele |
 | Colisão com paredes e móveis | ✅ | Caixa do jogador: meia-largura 0,2 tile |
-| Examinar/interagir + caixa de texto | 📋 | Mouse sobre o objeto, `E`, clique |
+| Examinar/interagir + caixa de texto | ✅ | Clique/toque no móvel ou `E`; contorno + nome ao passar o mouse |
+| Zoom da câmera | ✅ | Rodinha do mouse; 1x a 3x em degraus inteiros |
 | Portas (abrir/fechar) | 📋 | |
 | Escadas / troca de andar | ✅ | Andar para dentro ou clicar; fade 0,3 s |
 | Paredes recortadas (cutaway) | ✅ | Por cômodo + transparência |
@@ -267,8 +282,8 @@ Ao concluir ou mudar uma mecânica, atualizar esta tabela **no mesmo commit**.
 - Smoke test: `node tools/smoke.cjs <pasta-de-saída>` (usa o Playwright já instalado no
   ambiente cloud; não reinstalar). Ele abre o jogo, clica para começar, anda com o teclado e
   por cliques por todos os cômodos dos dois andares, desce e sobe a escada (clique e
-  teclado), salva screenshots e falha se a página registrar erros ou se algum passo não
-  chegar onde devia. **Olhar** os screenshots antes de afirmar que algo visual funciona.
+  teclado), examina a cama (clique e `E`), testa o zoom pela rodinha, salva screenshots e
+  falha se a página registrar erros ou se algum passo não chegar onde devia. **Olhar** os screenshots antes de afirmar que algo visual funciona.
 - Para inspecionar detalhes, usar viewport 1920×1080 (escala 4) e `?debug=1`.
 - Testar numa janela 16:9 e numa proporção mais estreita (celular deitado) para conferir a
   escala e o letterbox.
@@ -311,3 +326,7 @@ Ao concluir ou mudar uma mecânica, atualizar esta tabela **no mesmo commit**.
   ao sul) e a escada fica no mesmo lugar nos dois andares; a porta da frente é parte da
   parede (fechada); itens de parede só em paredes externas do fundo; cliques usam o pixel
   desenhado para saber em qual móvel/escada o jogador clicou.
+- **2026-12-01** — Examinar + zoom: textos neutros em inglês para todos os móveis (sem
+  fotos/notícias/nomes); clicar num móvel anda até o lado dele no mesmo cômodo; o canvas
+  passou a usar a resolução real do aparelho, com o mundo em escala inteira (zoom pela
+  rodinha, 1x–3x) e a interface sempre em 480×270.

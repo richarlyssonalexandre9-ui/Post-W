@@ -49,6 +49,10 @@ export const UI = {
   outline: '#120e15',
   overlay: 'rgba(12, 10, 16, 0.62)',
   marker: '#f2e6c9',
+  highlight: '#f2e6c9',
+  panel: '#1b1520',
+  border: '#a89f8c',
+  accent: '#e0b86a',
 };
 
 const rgbCache = new Map();

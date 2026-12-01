@@ -55,7 +55,7 @@ export default {
     { type: 'coffee_table', x: 2.7, y: 2.3 },
     { type: 'sofa', x: 2.2, y: 3.35, front: '-y' },
     { type: 'floor_lamp', x: 1.15, y: 1.15 },
-    { type: 'shelf', x: 1.0, y: 4.9, front: 'x' },
+    { type: 'shelf', x: 1.0, y: 4.9, front: 'x', examine: 'bookshelf' },
     { type: 'plant', x: 5.4, y: 1.1 },
     // Kitchen
     { type: 'fridge', x: 7.0, y: 1.0 },

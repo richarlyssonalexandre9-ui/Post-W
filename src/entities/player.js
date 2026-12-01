@@ -21,6 +21,7 @@ export function createPlayer(spawn) {
     intent: { x: 0, y: 0 }, // direction the player is trying to move (world, normalized)
     stairsTarget: null, // stairs the player clicked on
     stairsArmed: true,
+    examineTarget: null, // object the player clicked on (examined on arrival)
   };
 }
 
@@ -31,6 +32,7 @@ export function placePlayer(p, x, y, facing) {
   p.path = [];
   p.target = null;
   p.stairsTarget = null;
+  p.examineTarget = null;
   p.stairsArmed = false;
   p.moving = false;
   p.anim = 0;
@@ -67,6 +69,7 @@ export function updatePlayer(p, world, input, dt) {
     p.path = [];
     p.target = null;
     p.stairsTarget = null;
+    p.examineTarget = null;
     const wx = mv.x + mv.y;
     const wy = mv.y - mv.x;
     const len = Math.hypot(wx, wy);
