@@ -331,6 +331,12 @@ Ao concluir ou mudar uma mecânica, atualizar esta tabela **no mesmo commit**.
   deployment → Source: GitHub Actions**.
 - O desenvolvimento acontece em branches `claude/...`; o link só muda depois do merge na
   `main`.
+- O workflow tem dois jobs: `build` (monta `_site/` e envia o artefato) e `deploy`
+  (publica). Publicar no mesmo job, logo após o envio, passou a falhar com "No artifacts
+  named github-pages" (o artefato demora a aparecer para a API do Pages).
+- Se um deploy falhar, **não** usar "Re-run failed jobs" (o re-run encontra dois artefatos
+  com o mesmo nome e falha de novo): rodar o workflow de novo pela aba Actions → "Run
+  workflow" na `main` (ou um novo push na `main`).
 - O workflow grava o hash do commit em `src/version.js`. O jogo mostra esse `BUILD` na tela
   inicial, para confirmar que o celular carregou a versão nova (o GitHub Pages pode manter
   cache por alguns minutos).
@@ -370,3 +376,5 @@ Ao concluir ou mudar uma mecânica, atualizar esta tabela **no mesmo commit**.
   aparência num retrato 3:4 em pixel art, frontal e gerado por código, com ~45 campos
   (rosto detalhado, cabelo, barba, brincos e piercings, óculos, cicatrizes, roupa). O
   próximo passo é levar essa aparência para o sprite do jogo.
+- **2026-12-02** — Deploy em dois jobs (build → deploy), depois de três falhas seguidas do
+  deploy no mesmo job por o artefato ainda não estar visível.
