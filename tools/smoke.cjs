@@ -73,7 +73,66 @@ async function main() {
   const newGame = await page.evaluate(() => window.__game.menuItemClient('new_game'));
   await page.mouse.click(newGame.x, newGame.y);
   await page.waitForTimeout(900);
-  expect((await menu()).mode === 'play', 'clicking New Game should start the game');
+  expect((await menu()).mode === 'create', 'clicking New Game should open the character creator');
+
+  // Character creator: Start without a name is refused; type a name; change fields.
+  const creator = () => page.evaluate(() => {
+    const c = window.__game.game.creator;
+    return { name: c.a.name, tab: c.tab, hairStyle: c.a.hairStyle, earrings: c.a.earrings, editing: c.editing, message: c.message };
+  });
+  const clickCreator = async (kind, id) => {
+    const p = await page.evaluate(([k, i]) => window.__game.creatorClient(k, i), [kind, id]);
+    await page.mouse.click(p.x, p.y);
+    await page.waitForTimeout(150);
+  };
+  await clickCreator('button', 'start');
+  let cr = await creator();
+  expect(cr.message && (await menu()).mode === 'create', 'Start without a name should show a message');
+  await clickCreator('field', 'name');
+  await page.keyboard.type('Alex 2#!');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(150);
+  cr = await creator();
+  console.log('creator name', JSON.stringify(cr.name), 'editing', cr.editing);
+  expect(cr.name === 'Alex 2', 'typing should set the name (unsupported characters dropped)');
+  expect(!cr.editing, 'Enter should finish typing the name');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('KeyD');
+  await page.waitForTimeout(150);
+  cr = await creator();
+  console.log('after Tab, D', cr);
+  expect(cr.tab === 1 && cr.hairStyle !== 'short', 'Tab then D should change the hair style');
+  await shot('01-creator.png');
+  await clickCreator('tab', 'ears');
+  const ear = await page.evaluate(() => window.__game.creatorClient('field', 'earrings'));
+  await page.mouse.click(ear.x + 120, ear.y); // right half of the value: next option
+  await page.waitForTimeout(150);
+  cr = await creator();
+  expect(cr.earrings === 'studs', 'clicking the right of a value should pick the next option');
+  await clickCreator('button', 'randomize');
+  await shot('01-creator-random.png');
+  await clickCreator('button', 'start');
+  await page.waitForTimeout(900);
+  expect((await menu()).mode === 'play', 'Start should begin the game');
+  const prot = await page.evaluate(() => window.__game.game.protagonist);
+  expect(prot && prot.name === 'Alex 2' && prot.appearance.hairStyle, 'the protagonist should be saved');
+
+  // Every option of every field renders without errors.
+  const renderErrors = await page.evaluate(async () => {
+    const { FIELDS, defaultAppearance } = await import('./src/data/appearance.js');
+    const { renderPortrait } = await import('./src/art/portrait/index.js');
+    const errs = [];
+    for (const sex of ['male', 'female']) {
+      for (const [key, f] of Object.entries(FIELDS)) {
+        if (!f.options) continue;
+        for (const o of f.options) {
+          try { renderPortrait({ ...defaultAppearance(sex), [key]: o }); } catch (e) { errs.push(`${sex} ${key}=${o}: ${e.message}`); }
+        }
+      }
+    }
+    return errs;
+  });
+  expect(!renderErrors.length, 'portrait errors: ' + renderErrors.join('; '));
   await shot('02-start.png');
   console.log('start', await state());
 
