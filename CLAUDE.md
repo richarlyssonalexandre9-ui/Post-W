@@ -19,7 +19,6 @@
 | Plataforma | Navegador, acessado por link |
 | História principal | **Ainda não definida**, de propósito |
 | Primeiro cenário | Prólogo pré-apocalíptico: casa de dois andares, protagonista sozinho |
-| Protagonista | Criado pelo jogador: nome, sexo e aparência (retrato 3:4) |
 
 Fase atual: **pré-produção / protótipo**. As mecânicas entram **uma de cada vez**. A
 história principal só será definida quando o usuário decidir que chegou a hora.
@@ -62,28 +61,23 @@ Criar as pastas conforme forem sendo necessárias; não criar pastas vazias.
 ```
 index.html              # página única; carrega src/main.js e mostra erros na tela
 src/
-  main.js               # boot, estados do jogo (menu / create / play), update e render
+  main.js               # boot, estado do jogo (title/play), update e render
   version.js            # export const BUILD = 'dev'  (o deploy troca pelo hash do commit)
   config.js             # constantes: resolução, tile, paredes, velocidades, keybindings
-  core/                 # loop.js (passo fixo), i18n.js (t()), play.js (cliques, examinar,
-                        # escadas, zoom, UI do jogo)
+  core/                 # loop.js (passo fixo), i18n.js (t())
   engine/               # screen.js (escala), iso.js, renderer.js (câmera + desenho), depth.js
   input/                # input.js: camada de ações (teclado + pointer)
   world/                # world.js (mapa, cômodos, paredes, colisão), collision.js, pathfinding.js
   entities/             # player.js
   systems/              # stairs.js (troca de andar), interaction.js (examinar); próxima: portas
-  ui/                   # font.js (fonte bitmap), menu.js (menu principal), creator.js
-                        # (criação de personagem), hud.js (dicas, rótulos), dialog.js
-                        # (caixa de texto), debug.js
+  ui/                   # font.js (fonte bitmap), menu.js (menu principal), hud.js (dicas,
+                        # rótulos), dialog.js (caixa de texto), debug.js
   art/                  # palette.js, raster.js (rasterizador de caixas), floors.js, walls.js,
                         # furniture.js (orientação + montagem), character.js, markers.js
     models/             # modelos dos móveis: rooms.js, kitchen-bath.js, stairs.js, helpers.js
-    portrait/           # retrato do personagem: buffer.js, face.js, features.js, hair.js,
-                        # index.js (renderPortrait)
   data/
     maps/               # house_f0.js (térreo), house_f1.js (andar de cima)
     objects.js          # definição dos objetos (tamanho, modelo) e dos tapetes
-    appearance.js       # campos/opções da criação de personagem, padrões, aleatório
     strings/en.js       # todos os textos do jogo
 assets/                 # sprites/tilesets PNG, fontes, áudio (quando existirem)
 tools/smoke.cjs         # smoke test com Playwright (seção 11)
@@ -179,18 +173,9 @@ tools/smoke.cjs         # smoke test com Playwright (seção 11)
 - **Menu principal** (básico, `src/ui/menu.js`): título, "New Game" e "Controls" sobre a
   casa escurecida, com a versão (`BUILD`) no canto. `W`/`S` ou setas escolhem, `Enter`/`E`/
   `Espaço` confirmam, `Esc` volta; o mouse seleciona ao passar e confirma no clique; no
-  celular, toca-se na opção. "Controls" mostra a tabela de controles; "New Game" abre a
-  criação de personagem. A primeira interação com o menu dá foco ao jogo (e, no futuro, libera o
+  celular, toca-se na opção. "Controls" mostra a tabela de controles; "New Game" faz fade e
+  começa no quarto. A primeira interação com o menu dá foco ao jogo (e, no futuro, libera o
   áudio). Ainda não dá para voltar ao menu durante o jogo (isso vem com o menu de pausa).
-- **Criação de personagem** (`src/ui/creator.js`): retrato 3:4 à esquerda (72×96 px de arte,
-  mostrado em 2x), 13 abas à direita (Basics, Hair, Forehead, Eyes, Eyebrows, Nose, Mouth,
-  Cheeks, Jaw, Chin, Ears, Extras, Clothes) com campos `< valor >`, e os botões Back /
-  Randomize / Start. Teclado: `W`/`S` escolhem a linha (abas, campos, botões), `A`/`D`
-  mudam, `Tab`/`Shift+Tab` trocam de aba, `Enter` age, `Esc` volta. Mouse/toque: tocar na
-  aba; tocar na metade esquerda/direita do valor volta/avança. O nome é digitado num
-  `<input>` invisível (o foco acontece dentro do toque, para abrir o teclado do celular);
-  enquanto ele tem foco, as teclas não chegam ao jogo (`input.js`). Start sem nome mostra
-  um aviso. Start salva `game.protagonist = { name, appearance }` e começa no quarto.
 
 ## 7. Primeiro cenário: o prólogo na casa
 
@@ -198,19 +183,10 @@ tools/smoke.cjs         # smoke test com Playwright (seção 11)
 **casa de dois andares**. Ela é o prólogo e também o campo de testes das mecânicas, no lugar
 de um mundo aberto grande logo de início.
 
-**Protagonista:** nome, sexo e aparência são escolhidos pelo jogador na criação de
-personagem (`game.protagonist`). **Ainda não definido (não inventar):** passado do
-protagonista; por que está sozinho; como o prólogo termina; qualquer pista do apocalipse.
-Nos textos, continuar evitando nome e pronomes do protagonista e usar descrições neutras
-(`"A half-empty mug of coffee."`).
-
-**Aparência (`src/data/appearance.js`):** objeto plano `{ campo: opção, name }`. Campos
-`scale: true` viram números centrados na opção do meio (ex.: Small/Average/Large → -1/0/1,
-`numeric(a, campo)`). As cores de pele, cabelo, olhos, lábios, metais e roupas ficam em
-`PEOPLE` no `palette.js`, com as mesmas chaves das opções. O retrato é desenhado por camadas
-(`src/art/portrait/`), simétrico, com o olhar para o mesmo lado nos dois olhos. **Próximo
-passo aprovado:** o sprite do protagonista no jogo, mais detalhado, usando essa mesma
-aparência (cabelo e cor, pele, barba, brincos/piercings, óculos, roupa e cor...).
+**Ainda não definido (não inventar):** nome, aparência, gênero e passado do protagonista; por
+que está sozinho; como o prólogo termina; qualquer pista do apocalipse. No código o
+personagem é só `player`. Nos textos, evitar nome e pronomes do protagonista e usar
+descrições neutras (`"A half-empty mug of coffee."`).
 
 **Planta:** os dois andares existem e são ligados pela escada.
 
@@ -279,8 +255,6 @@ Legenda: ✅ feito · 🚧 em andamento · 📋 planejado (aprovado) · 💡 ide
 | Escadas / troca de andar | ✅ | Andar para dentro ou clicar; fade 0,3 s |
 | Paredes recortadas (cutaway) | ✅ | Por cômodo + transparência |
 | Menu principal (básico) | ✅ | New Game / Controls; mostra o `BUILD` |
-| Criação de personagem (retrato 3:4) | ✅ | Nome, sexo e ~45 campos de aparência em 13 abas; Randomize |
-| Sprite do protagonista com a aparência escolhida | 📋 | Próximo passo (pedido pelo usuário) |
 | Dica de controles no jogo | ✅ | Some depois de andar um pouco |
 | Menu de pausa | 📋 | Resume / Controls |
 | Interruptores de luz | 💡 | |
@@ -312,9 +286,7 @@ Ao concluir ou mudar uma mecânica, atualizar esta tabela **no mesmo commit**.
 - Servir localmente com `python3 -m http.server 8000`.
 - Smoke test: `node tools/smoke.cjs <pasta-de-saída>` (usa o Playwright já instalado no
   ambiente cloud; não reinstalar). Ele abre o jogo, testa o menu (Controls e volta pelo
-  teclado, New Game pelo mouse), a criação de personagem (Start sem nome, digitar o nome,
-  trocar campos por teclado e clique, Randomize, Start, e desenha o retrato com cada opção
-  de cada campo nos dois sexos), anda com o teclado e
+  teclado, New Game pelo mouse), anda com o teclado e
   por cliques por todos os cômodos dos dois andares, desce e sobe a escada (clique e
   teclado), examina a cama (clique e `E`), testa o zoom pela rodinha, salva screenshots e
   falha se a página registrar erros ou se algum passo não chegar onde devia. **Olhar** os screenshots antes de afirmar que algo visual funciona.
@@ -338,7 +310,7 @@ Ao concluir ou mudar uma mecânica, atualizar esta tabela **no mesmo commit**.
 ## 13. Decisões em aberto
 
 - Nome final do jogo (Post-W é provisório)
-- História principal, causa do apocalipse, passado do protagonista
+- História principal, causa do apocalipse, identidade do protagonista
 - Como o prólogo termina e faz a transição para o pós-apocalipse
 - Arte final: manter a procedural ou trocar por sprites desenhados
 - Música e efeitos sonoros
@@ -366,7 +338,3 @@ Ao concluir ou mudar uma mecânica, atualizar esta tabela **no mesmo commit**.
   rodinha, 1x–3x) e a interface sempre em 480×270.
 - **2026-12-01** — Menu principal básico no lugar da tela "Click to start": New Game e
   Controls (será melhorado depois; Continue/opções entram quando houver salvar/configurações).
-- **2026-12-02** — Criação de personagem: o jogador escolhe nome, sexo (Male/Female) e a
-  aparência num retrato 3:4 em pixel art, frontal e gerado por código, com ~45 campos
-  (rosto detalhado, cabelo, barba, brincos e piercings, óculos, cicatrizes, roupa). O
-  próximo passo é levar essa aparência para o sprite do jogo.

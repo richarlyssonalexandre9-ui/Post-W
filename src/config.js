@@ -37,6 +37,5 @@ export const KEYS = {
   interact: ['KeyE'],
   confirm: ['KeyE', 'Space', 'Enter'],
   pause: ['Escape'],
-  tab: ['Tab'], // next tab in the character creator (with Shift: previous)
   debug: ['F3'],
 };
