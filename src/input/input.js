@@ -4,7 +4,15 @@
 
 import { KEYS } from '../config.js';
 
-const BLOCKED = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'F3']);
+const BLOCKED = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'F3', 'Tab']);
+// While a text field (the name in the character creator) has focus, keys type into it;
+// only these leave the field (and still reach the game).
+const LEAVE_TEXT = new Set(['Enter', 'NumpadEnter', 'Escape', 'Tab', 'ArrowUp', 'ArrowDown']);
+
+const typing = () => {
+  const el = document.activeElement;
+  return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA');
+};
 
 export function createInput(screen) {
   const down = new Set();
@@ -14,6 +22,13 @@ export function createInput(screen) {
   let zoomSteps = 0; // +1 = zoom in, -1 = zoom out, consumed by the next update step
 
   window.addEventListener('keydown', (e) => {
+    if (typing()) {
+      if (!LEAVE_TEXT.has(e.code)) return;
+      e.preventDefault();
+      document.activeElement.blur();
+      // Enter / Esc only close the field; Tab and up/down also act in the game.
+      if (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Escape') return;
+    }
     if (BLOCKED.has(e.code)) e.preventDefault();
     if (!e.repeat) pressed.add(e.code);
     down.add(e.code);

@@ -10,7 +10,8 @@ https://richarlyssonalexandre9-ui.github.io/Post-W/
 
 | | Computador | Celular |
 |---|---|---|
-| Começar | "New Game" no menu (`Enter` ou clique) | Toque em "New Game" |
+| Começar | "New Game" no menu, crie o personagem e aperte "Start" | Toque em "New Game", depois em "Start" |
+| Criar personagem | `W`/`S` linha, `A`/`D` muda, `Tab` próxima aba, `Enter` digita o nome | Toque na aba e nos lados do valor; toque no nome para digitar |
 | Andar | `WASD` / setas, ou clique no chão | Toque no chão |
 | Correr | Segure `Shift` | — |
 | Escada | Ande para dentro dela, ou clique nela | Toque nela |
