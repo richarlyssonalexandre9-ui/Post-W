@@ -1,7 +1,7 @@
 // Gameplay ("play" mode): clicks and taps, examining objects, stairs, zoom, hover
 // highlights, and the in-game UI on top of the world.
 
-import { ZOOM_MAX } from '../config.js';
+import { zoomMin, zoomMax } from '../config.js';
 import { t } from './i18n.js';
 import { updatePlayer, walkTo } from '../entities/player.js';
 import { stairsAt, stairsEntry, checkStairs } from '../systems/stairs.js';
@@ -19,7 +19,7 @@ export function createPlayMode({ game, player, input, screen, view, joystick, de
 
   let lastS = screen.scale;
 
-  const zoomLimits = () => ({ min: screen.scale, max: screen.scale * ZOOM_MAX });
+  const zoomLimits = () => ({ min: zoomMin(screen.scale), max: zoomMax(screen.scale) });
 
   function setZoom(k) {
     const { min, max } = zoomLimits();
@@ -32,7 +32,7 @@ export function createPlayMode({ game, player, input, screen, view, joystick, de
   function updateZoom() {
     // Window resized: keep the same zoom factor.
     if (screen.scale !== lastS) {
-      view.k = Math.max(screen.scale, Math.round((view.k / lastS) * screen.scale));
+      view.k = Math.max(zoomMin(screen.scale), Math.min(zoomMax(screen.scale), Math.round((view.k / lastS) * screen.scale)));
       lastS = screen.scale;
       game.renderer.updateCamera(player, 0, true);
     }

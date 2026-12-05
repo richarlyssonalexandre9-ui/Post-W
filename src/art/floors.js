@@ -1,176 +1,266 @@
-// Pre-renders everything at floor level (floors, rugs, sunlight, shadows and the
-// stairwell) into one canvas per map. Textures are computed in world space, so
-// planks and tiles line up perfectly across tiles.
+// Pre-renders everything at floor level (floors, rugs, window light, shadows and the
+// stairwell) into one canvas per map. Textures are computed in world space, so planks and
+// tiles line up across tiles. Lighting: the floor is a lit top face (tone 3); furniture
+// and walls darken it with soft contact shadows and short cast shadows.
 
+import { ART } from '../config.js';
 import { RAMPS, rgb } from './palette.js';
 import { makeCanvas, hash2 } from './pixels.js';
 import { DECALS } from '../data/objects.js';
+import { ditherTone, LIGHT } from './raster.js';
+import { prepare } from './geom.js';
 
-const clampShade = (s) => (s < 0 ? 0 : s > 4 ? 4 : s);
+const HW = 16 * ART;
+const HH = 8 * ART;
+const fr = (v) => v - Math.floor(v);
+const LINE = 0.036; // ~1 art px, in tiles
 
-function floorTexture(type, x, y) {
-  switch (type) {
-    case 'tile': {
-      const fx = x * 2 - Math.floor(x * 2);
-      const fy = y * 2 - Math.floor(y * 2);
-      if (fx < 0.125 || fy < 0.125) return ['tileFloor', 1];
-      const odd = (Math.floor(x * 2) + Math.floor(y * 2)) & 1;
-      return ['tileFloor', odd ? 3 : 4];
-    }
-    case 'checker': {
-      const odd = (Math.floor(x * 2) + Math.floor(y * 2)) & 1;
-      return odd ? ['metal', 2] : ['white', 3];
-    }
-    case 'boards': {
-      // Wide old boards running along y.
-      const p = Math.floor(x * 3);
-      const v = x * 3 - p;
-      if (v < 0.19) return ['boards', 1];
-      const L = 2.2;
-      const t = (y + hash2(p, 7) * L) / L;
-      if ((t - Math.floor(t)) * L < 0.07) return ['boards', 1];
-      let s = 2 + (hash2(p, Math.floor(t)) > 0.55 ? 1 : 0);
-      if (hash2(Math.floor(x * 32), Math.floor(y * 32)) > 0.93) s -= 1;
-      return ['boards', s];
-    }
-    case 'wood':
-    default: {
-      // Planks running along x, 4 per tile, with staggered joints.
-      const p = Math.floor(y * 4);
-      const v = y * 4 - p;
-      if (v < 0.25) return ['floorWood', 1];
-      const L = 1.75;
-      const t = (x + hash2(p, 3) * L) / L;
-      if ((t - Math.floor(t)) * L < 0.06) return ['floorWood', 1];
-      let s = 2 + (hash2(p, Math.floor(t)) > 0.6 ? 1 : 0);
-      if (hash2(Math.floor(x * 32), Math.floor(y * 16)) > 0.96) s -= 1;
-      return ['floorWood', s];
-    }
-  }
+// --- Floor materials: [ramp, tone delta] relative to the lit floor tone (3). ------------
+
+function wood(x, y) {
+  // Planks along x, 5 per tile, staggered joints, grain and the odd knot.
+  const pv = y * 5;
+  const p = Math.floor(pv);
+  const v = fr(pv);
+  if (v < LINE * 5) return ['floorWood', -1.7];
+  const L = 1.3 + hash2(p, 11) * 1.1;
+  const t = (x + hash2(p, 3) * 3) / L;
+  const seg = Math.floor(t);
+  if (fr(t) * L < LINE) return ['floorWood', -1.5];
+  let d = (hash2(p, seg) - 0.5) * 0.7;
+  if (v < LINE * 5 + 0.12) d += 0.35; // bevel catching the light
+  const g = hash2(Math.floor(x * 7 + hash2(p, seg + 7) * 9), p * 4 + Math.floor(v * 3));
+  if (g > 0.86) d -= 0.45;
+  else if (g < 0.06) d += 0.3;
+  const kx = fr(x * 1.7 + hash2(p, seg) * 5);
+  if (hash2(p, seg + 31) > 0.7 && Math.abs(kx - 0.5) < 0.03 && Math.abs(v - 0.55) < 0.22) d -= 0.9;
+  return ['floorWood', d];
 }
+
+function boards(x, y) {
+  // Old wide boards along y, worn, with nail heads.
+  const pv = x * 3;
+  const p = Math.floor(pv);
+  const v = fr(pv);
+  if (v < LINE * 3) return ['boards', -1.7];
+  const L = 2.2;
+  const t = (y + hash2(p, 7) * L) / L;
+  const seg = Math.floor(t);
+  const u = fr(t) * L;
+  if (u < LINE) return ['boards', -1.5];
+  if ((u < 0.09 || u > L - 0.07) && Math.abs(v - 0.3) < 0.05) return ['metal', 0.4]; // nails
+  let d = (hash2(p, seg) - 0.5) * 0.8;
+  const n = hash2(Math.floor(y * 12), p * 5 + Math.floor(v * 4));
+  if (n > 0.8) d -= 0.5;
+  if (hash2(Math.floor(x * 5), Math.floor(y * 3)) > 0.93) d -= 0.6; // stains
+  return ['boards', d];
+}
+
+function tiles(x, y, size) {
+  const fx = fr(x / size);
+  const fy = fr(y / size);
+  const g = LINE / size;
+  if (fx < g || fy < g) return null; // grout
+  return { fx, fy, cell: [Math.floor(x / size), Math.floor(y / size)], g };
+}
+
+function bathTile(x, y) {
+  const t = tiles(x, y, 0.5);
+  if (!t) return ['tileFloor', -1.4];
+  let d = 0.6 + (hash2(t.cell[0], t.cell[1]) - 0.5) * 0.25;
+  if (t.fx < t.g * 3 || t.fy < t.g * 3) d += 0.5; // bevel
+  return ['tileFloor', d];
+}
+
+function checker(x, y) {
+  const t = tiles(x, y, 0.5);
+  if (!t) return ['metal', -0.6];
+  const dark = (t.cell[0] + t.cell[1]) & 1;
+  const bevel = t.fx < t.g * 3 || t.fy < t.g * 3 ? 0.45 : 0;
+  return dark ? ['metal', -0.7 + bevel] : ['white', 0.1 + bevel];
+}
+
+const MATERIALS = { wood, boards, tile: bathTile, checker };
+
+// --- Rugs and mats: u, v from the rug corner, w x d its size (tiles). -------------------
 
 const DECAL_PATTERNS = {
   rugRed(u, v, w, d) {
-    const edge = Math.min(u, v, w - u, d - v);
-    if (edge < 0.07) return ['fabricRed', 1];
-    if (edge < 0.13) return ['cream', 2];
-    if (edge < 0.2) return ['fabricRed', 2];
-    const k = (Math.floor(u * 5) + Math.floor(v * 5)) & 1;
-    return k ? ['fabricRed', 3] : ['cream', 2];
+    const e = Math.min(u, v, w - u, d - v);
+    if (e < 0.05) return ['cream', ((Math.floor((u + v) * 40) & 1) ? 0 : -0.6)]; // fringe-like edge
+    if (e < 0.1) return ['fabricRed', -0.8];
+    if (e < 0.16) return ['cream', Math.floor((u + v) * 14) % 3 === 0 ? -0.5 : 0];
+    if (e < 0.2) return ['fabricRed', -0.6];
+    // Field: medallion and lattice.
+    const cu = (u - w / 2) / (w / 2);
+    const cv = (v - d / 2) / (d / 2);
+    const m = Math.abs(cu) + Math.abs(cv);
+    if (m < 0.35) return m < 0.18 ? ['cream', 0.2] : ['fabricBlue', 0];
+    if (Math.abs(m - 0.5) < 0.04) return ['cream', -0.3];
+    const a = fr(u * 4 + v * 4);
+    const b = fr(u * 4 - v * 4);
+    if (Math.min(a, b) < 0.07) return ['cream', -0.4];
+    return ['fabricRed', 0.1];
   },
   matBlue(u, v, w, d) {
-    const edge = Math.min(u, v, w - u, d - v);
-    if (edge < 0.06) return ['fabricBlue', 2];
-    return ['fabricBlue', 3];
+    const e = Math.min(u, v, w - u, d - v);
+    const fluff = hash2(Math.floor(u * 50), Math.floor(v * 50)) > 0.6 ? 0.3 : -0.1;
+    if (e < 0.04) return ['fabricBlue', -0.6];
+    return ['fabricBlue', 0.3 + fluff];
   },
   doormat(u, v, w, d) {
-    const edge = Math.min(u, v, w - u, d - v);
-    if (edge < 0.06) return ['cardboard', 1];
-    return Math.floor(v * 10) % 2 ? ['cardboard', 2] : ['cardboard', 3];
+    const e = Math.min(u, v, w - u, d - v);
+    if (e < 0.05) return ['woodDark', 0];
+    const coir = hash2(Math.floor(u * 40), Math.floor(v * 40)) > 0.55 ? 0.3 : -0.2;
+    return ['cardboard', (Math.floor(v * 12) % 2 ? -0.2 : 0.2) + coir];
   },
   runnerGreen(u, v, w, d) {
-    const edge = Math.min(u, v, w - u, d - v);
-    if (edge < 0.06) return ['fabricGreen', 1];
-    if (edge < 0.12) return ['cream', 1];
-    return Math.floor(v * 4) % 3 === 0 ? ['fabricGreen', 3] : ['fabricGreen', 2];
+    const e = Math.min(u, v, w - u, d - v);
+    if (e < 0.04) return ['fabricGreen', -1];
+    if (e < 0.1) return ['cream', -0.2];
+    if (e < 0.14) return ['fabricGreen', -0.6];
+    const k = fr(v * 2.2);
+    const c = Math.abs(u - w / 2) / (w / 2 - 0.14);
+    if (Math.abs(k - 0.5) + c * 0.5 < 0.18) return ['cream', 0];
+    return ['fabricGreen', Math.floor(v * 16) % 4 === 0 ? -0.3 : 0.15];
   },
 };
 
-function inSunlight(world, x, y) {
-  for (const p of world.sunPatches) {
-    if (p.dir === 'y') {
-      const t = y - p.at;
-      if (t < 0 || t > 1.5) continue;
-      const s = x - t * 0.45;
-      if (s >= p.a && s <= p.b) return true;
-    } else {
-      const t = x - p.at;
-      if (t < 0 || t > 1.5) continue;
-      const s = y - t * 0.45;
-      if (s >= p.a && s <= p.b) return true;
-    }
+// --- Shadows -----------------------------------------------------------------------------
+
+// Blockers: footprint rect + height range (tiles), bucketed per tile.
+function blockers(world, objectPrims) {
+  const list = [];
+  for (const wl of world.walls) {
+    if (wl.z0 > 0) continue;
+    list.push({ x0: wl.x0, y0: wl.y0, x1: wl.x1, y1: wl.y1, zl: 0, zh: 3, wall: true });
   }
-  return false;
-}
-
-function floorPixel(world, tile, x, y) {
-  let [ramp, s] = floorTexture(tile.floor, x, y);
-
-  for (const dc of world.decals) {
-    const u = x - dc.x;
-    const v = y - dc.y;
-    if (u >= 0 && v >= 0 && u < dc.w && v < dc.d) {
-      [ramp, s] = DECAL_PATTERNS[DECALS[dc.type]](u, v, dc.w, dc.d);
-    }
-  }
-
-  if (inSunlight(world, x, y)) s += 1;
-
-  // Ambient occlusion along the base of back walls.
-  const fx = x - tile.i;
-  const fy = y - tile.j;
-  const wallW = world.tileAt(tile.i - 1, tile.j);
-  const wallN = world.tileAt(tile.i, tile.j - 1);
-  if ((fx < 0.09 && wallW && wallW.kind === 'wall') || (fy < 0.09 && wallN && wallN.kind === 'wall')) s -= 1;
-
-  // Soft contact shadow around furniture (light comes from the -x side).
   for (const o of world.objects) {
-    if (x > o.x0 + 0.02 && x < o.x1 + 0.1 && y > o.y0 - 0.04 && y < o.y1 + 0.05) {
-      s -= 1;
-      break;
+    for (const p of objectPrims(o)) {
+      if (p.alpha < 1) continue;
+      const q = prepare(p, 0);
+      list.push({ x0: q.lo[0], y0: q.lo[1], x1: q.hi[0], y1: q.hi[1], zl: Math.max(0, q.lo[2]), zh: q.hi[2] });
     }
   }
-
-  return RAMPS[ramp][clampShade(s)];
+  const reach = 0.7;
+  const buckets = new Map();
+  for (const b of list) {
+    for (let j = Math.floor(b.y0 - reach); j <= Math.floor(b.y1 + reach); j++) {
+      for (let i = Math.floor(b.x0 - reach); i <= Math.floor(b.x1 + reach); i++) {
+        const k = j * 1000 + i;
+        if (!buckets.has(k)) buckets.set(k, []);
+        buckets.get(k).push(b);
+      }
+    }
+  }
+  return (x, y) => buckets.get(Math.floor(y) * 1000 + Math.floor(x)) || [];
 }
+
+const rectDist = (b, x, y) => Math.hypot(Math.max(b.x0 - x, 0, x - b.x1), Math.max(b.y0 - y, 0, y - b.y1));
+const sstep = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+const SX = LIGHT[0] / LIGHT[2];
+const SY = LIGHT[1] / LIGHT[2];
+
+// How much (0..1) the floor point is shaded by nearby things.
+function shadowAt(list, x, y) {
+  let s = 0;
+  for (const b of list) {
+    const zc = (b.zl + Math.min(b.zh, 2)) / 2;
+    if (b.zl < 0.08) {
+      // Contact shadow around the base.
+      const R = b.wall ? 0.2 : 0.1 + 0.12 * Math.min(1, b.zh);
+      s = Math.max(s, (b.wall ? 0.55 : 0.7) * sstep(1 - rectDist(b, x, y) / R));
+    } else {
+      // Raised parts (table tops, beds): a soft patch underneath.
+      const R = 0.05 + 0.25 * b.zl;
+      s = Math.max(s, 0.5 * (1 - Math.min(1, b.zl / 1.6)) * sstep(1 - rectDist(b, x, y) / R));
+    }
+    // Short cast shadow, away from the light.
+    const k = b.wall ? 0.22 : 0.4;
+    const d = rectDist(b, x + SX * zc * k, y + SY * zc * k);
+    s = Math.max(s, (b.wall ? 0.35 : 0.5) * sstep(1 - d / 0.08));
+  }
+  return s;
+}
+
+// Window light: a soft patch on the floor in front of windows.
+function sunAt(world, x, y) {
+  let best = 0;
+  for (const p of world.sunPatches) {
+    const t = p.dir === 'y' ? y - p.at : x - p.at;
+    if (t < 0 || t > 1.4) continue;
+    const s = (p.dir === 'y' ? x : y) - t * 0.35;
+    const m = Math.min(s - p.a, p.b - s);
+    if (m < 0) continue;
+    best = Math.max(best, (1 - t / 1.4) * sstep(m / 0.08));
+  }
+  return best;
+}
+
+// --- Stairwell ---------------------------------------------------------------------------
 
 // Ray-march into a stairwell: steps going down toward +y.
 function stairPixel(st, x0, y0) {
   const stepLen = (st.y1 - st.y0) / st.steps;
   const stepH = st.drop / st.steps;
   let prevK = -1;
-  for (let d = 0; d < st.drop + 80; d += 0.25) {
+  for (let d = 0; d < st.drop + 80; d += 0.125) {
     const x = x0 - d / 16;
     const y = y0 - d / 16;
     const z = -d;
-    const depth = d > 40 ? 2 : d > 18 ? 1 : 0;
-    if (x < st.x0) return RAMPS.paintCream[clampShade(1 - depth)];
-    if (y < st.y0) return RAMPS.paintCream[clampShade(2 - depth)];
+    const dark = d / 40;
+    if (x < st.x0) return ['paintCream', 0.2 - dark * 1.3];
+    if (y < st.y0) return ['paintCream', 1 - dark * 1.3];
     const k = Math.min(st.steps - 1, Math.floor((y - st.y0) / stepLen));
     const tread = -(k + 1) * stepH;
     if (z <= tread) {
-      if (prevK !== -1 && prevK !== k) return RAMPS.white[clampShade(1 - depth)];
-      const nose = (y - st.y0) - k * stepLen > stepLen - 1 / 16;
-      return RAMPS.floorWood[clampShade((nose ? 4 : 3) - depth)];
+      if (prevK !== -1 && prevK !== k) return ['white', -0.2 - dark]; // riser
+      const nose = (y - st.y0) - k * stepLen > stepLen - 0.05;
+      return ['floorWood', (nose ? 0.8 : 0) - dark];
     }
     prevK = k;
   }
-  return RAMPS.cap[0];
+  return ['cap', -2];
 }
 
 // Returns { canvas, left, top }: draw at (left - camX, top - camY).
-export function renderFloorLayer(world) {
-  const left = -world.h * 16;
-  const W = (world.w + world.h) * 16;
-  const H = (world.w + world.h) * 8;
+export function renderFloorLayer(world, objectPrims) {
+  const left = -world.h * HW;
+  const W = (world.w + world.h) * HW;
+  const H = (world.w + world.h) * HH;
   const canvas = makeCanvas(W, H);
   const ctx = canvas.getContext('2d');
   const img = ctx.createImageData(W, H);
   const data = img.data;
+  const near = blockers(world, objectPrims);
 
   for (let py = 0; py < H; py++) {
     const sy = py + 0.5;
     for (let px = 0; px < W; px++) {
       const sx = left + px + 0.5;
-      const x = sy / 16 + sx / 32;
-      const y = sy / 16 - sx / 32;
-      const tile = world.tileAt(Math.floor(x), Math.floor(y));
-      if (!tile) continue;
-      let hex;
+      const x = (sy / HH + sx / HW) / 2;
+      const y = (sy / HH - sx / HW) / 2;
+      const tile = world.regionTile(x, y);
+      if (!tile || tile.kind === 'void') continue;
+      let ramp;
+      let tone;
       const well = tile.kind === 'stairs' && world.stairs.find((st) => st.dir === 'down' && x >= st.x0 && x < st.x1 && y >= st.y0 && y < st.y1);
-      if (well) hex = stairPixel(well, x, y);
-      else if (tile.kind === 'floor' || tile.kind === 'door' || tile.kind === 'stairs') hex = floorPixel(world, tile, x, y);
-      else continue;
+      if (well) {
+        const [r, dlt] = stairPixel(well, x, y);
+        ramp = r;
+        tone = 3 + dlt;
+      } else {
+        let [r, dlt] = (MATERIALS[tile.floor] || wood)(x, y);
+        for (const dc of world.decals) {
+          const u = x - dc.x;
+          const v = y - dc.y;
+          if (u >= 0 && v >= 0 && u < dc.w && v < dc.d) [r, dlt] = DECAL_PATTERNS[DECALS[dc.type]](u, v, dc.w, dc.d);
+        }
+        ramp = r;
+        tone = 3 + dlt - 1.5 * shadowAt(near(x, y), x, y) + 0.9 * sunAt(world, x, y);
+      }
+      const t = ditherTone(tone, px, py);
+      const hex = RAMPS[ramp][t < 0 ? 0 : t > 4 ? 4 : t];
       const [r, g, b] = rgb(hex);
       const o = (py * W + px) * 4;
       data[o] = r;

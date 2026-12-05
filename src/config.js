@@ -2,24 +2,33 @@
 export const VIEW_W = 480;
 export const VIEW_H = 270;
 
-// Isometric grid: a floor tile is a 32x16 diamond, 1 tile ~ 1 meter.
-export const TILE_W = 32;
-export const TILE_H = 16;
+// Art resolution: art pixels per "model px". Models and heights are authored in model px
+// (1/16 of a tile); the art is drawn at ART times that resolution.
+export const ART = 2;
 
-// Walls (in pixels of height).
+// Isometric grid: a floor tile is a 64x32 diamond of art pixels, 1 tile ~ 1 meter.
+export const TILE_W = 32 * ART;
+export const TILE_H = 16 * ART;
+
+// Walls (heights in model px: 16 per tile).
 export const WALL_H = 48;
 export const WALL_CUT_H = 8;
+export const WALL_T = 0.2; // wall thickness (tiles); walls run through the middle of wall tiles
+export const DOOR_TOP = 35; // top of doorways (model px)
 export const WALL_ANIM_SPEED = 240; // px per second
 
 // Player.
 export const WALK_SPEED = 3; // tiles per second
 export const RUN_SPEED = 5; // tiles per second
 export const PLAYER_RADIUS = 0.2; // half-size of the collision box, in tiles
-export const PLAYER_HEIGHT = 32; // px, used for depth sorting
+export const PLAYER_HEIGHT = 32; // model px, used for depth sorting
 
 // Camera zoom (mouse wheel): world pixels are drawn at an integer number of device pixels,
 // from 1x (default, the whole floor fits) up to ZOOM_MAX times that.
 export const ZOOM_MAX = 3;
+// World scale (device px per art px) at 1x zoom for a UI scale S, and at the max zoom.
+export const zoomMin = (S) => Math.max(1, Math.floor(S / ART));
+export const zoomMax = (S) => Math.max(zoomMin(S), Math.floor((S * ZOOM_MAX) / ART));
 
 // Left analog stick (touch scheme): screen position (UI px) and feel.
 export const STICK = {

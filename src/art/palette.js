@@ -32,6 +32,10 @@ export const RAMPS = {
   terracotta: ['#371a10', '#78381f', '#9c4e2c', '#bd6a40', '#d98c5e'],
   glass: ['#2a4556', '#5e8ba3', '#80aec4', '#a6cfdf', '#d8eef6'],
   screen: ['#0b1322', '#1d3a66', '#2c5e9c', '#4a89cb', '#8cc1ee'],
+  brass: ['#2e2210', '#6b5226', '#937336', '#bf9a4b', '#e6c877'],
+  stone: ['#2f2d2c', '#6e6a66', '#8a8580', '#a6a19a', '#c4bfb7'],
+  fruitYellow: ['#3d3010', '#9c7a1c', '#c99b26', '#e6bf44', '#f6dc7a'],
+  leafLight: ['#1a2a12', '#36562a', '#4c7636', '#679744', '#8db85c'],
 
   // Character (placeholder look; the protagonist is not defined yet)
   skin: ['#3a2219', '#8a5440', '#b07255', '#cf9373', '#e8b592'],

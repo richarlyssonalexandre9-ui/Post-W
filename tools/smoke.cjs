@@ -257,7 +257,7 @@ async function main() {
   expect(st.map === 'house_f0', 'holding S at the top of the stairs should go down');
 
   // Zoom with the mouse wheel.
-  const zoom = () => page.evaluate(() => window.__game.view.k / window.__game.view.S);
+  const zoom = () => page.evaluate(() => window.__game.zoom());
   const z0 = await zoom();
   await page.mouse.move(480, 270);
   await page.mouse.wheel(0, -100);

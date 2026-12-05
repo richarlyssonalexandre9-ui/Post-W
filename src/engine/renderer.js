@@ -4,12 +4,12 @@
 // the 480x270 screen units. `view.k` is the integer number of device pixels per world
 // pixel (the zoom), `view.S` the number of device pixels per UI pixel. Zoom = k / S.
 
-import { BG_COLOR, PLAYER_RADIUS, PLAYER_HEIGHT, WALL_H } from '../config.js';
+import { BG_COLOR, PLAYER_RADIUS, PLAYER_HEIGHT, WALL_H, ART, TILE_W, TILE_H } from '../config.js';
 import { toScreen, toWorld } from './iso.js';
 import { depthSort } from './depth.js';
 import { renderFloorLayer } from '../art/floors.js';
-import { wallSprite, quantizeWallHeight } from '../art/walls.js';
-import { buildObjectSprite } from '../art/furniture.js';
+import { buildWallSprites, drawWall, wallHit, wallRect } from '../art/walls.js';
+import { buildObjectSprite, objectPrims } from '../art/furniture.js';
 import { characterFrame } from '../art/character.js';
 import { diamond, blobShadow, edgeSprite } from '../art/markers.js';
 import { playerAnim } from '../entities/player.js';
@@ -19,21 +19,18 @@ import { spriteHit } from '../art/raster.js';
 const XRAY_ALPHA = 0.4;
 
 export function createRenderer(ctx, world, view) {
-  const floor = renderFloorLayer(world);
+  const floor = renderFloorLayer(world, objectPrims);
   for (const o of world.objects) o.sprite = buildObjectSprite(o);
-
-  // Pre-build wall sprites for every height they can animate through.
-  for (const wl of world.walls) {
-    const heights = wl.occludes.size ? range(8, WALL_H, 2) : [WALL_H];
-    for (const h of heights) wallSprite(wl.left, wl.right, wl.feature, h);
-  }
+  for (const wl of world.walls) buildWallSprites(wl);
 
   const hover = diamond(1, UI.marker, true, 0.35);
   const clickRings = [0.6, 0.45, 0.3].map((s) => diamond(s, UI.marker, true, 0.9));
   const shadow = blobShadow();
 
   // Camera (top-left corner of the view, in world px) and its bounds: the map's footprint.
-  const bounds = { x0: -world.h * 16 - 8, x1: world.w * 16 + 8, y0: -WALL_H - 8, y1: (world.w + world.h) * 8 + 8 };
+  const HW = TILE_W / 2;
+  const HH = TILE_H / 2;
+  const bounds = { x0: -world.h * HW - 16, x1: world.w * HW + 16, y0: -WALL_H * ART - 16, y1: (world.w + world.h) * HH + 16 };
   const cam = { x: 0, y: 0 };
   let lastSorted = [];
 
@@ -116,10 +113,8 @@ export function createRenderer(ctx, world, view) {
     // Sortable items.
     const items = [];
     for (const wl of world.walls) {
-      const s = wallSprite(wl.left, wl.right, wl.feature, quantizeWallHeight(wl.h));
-      const ox = (wl.i - wl.j) * 16;
-      const oy = (wl.i + wl.j) * 8;
-      items.push({ x0: wl.i, y0: wl.j, x1: wl.i + 1, y1: wl.j + 1, z0: 0, z1: wl.h, sprite: s, img: s.canvas, dx: ox + s.left, dy: oy + s.top, w: s.w, h: s.h, ref: wl });
+      if (wl.h <= wl.z0 + 0.5) continue;
+      items.push({ x0: wl.x0, y0: wl.y0, x1: wl.x1, y1: wl.y1, z0: wl.z0, z1: wl.h, wall: wl, ...wallRect(wl), ref: wl });
     }
     for (const o of world.objects) {
       const s = o.sprite;
@@ -141,12 +136,12 @@ export function createRenderer(ctx, world, view) {
 
     // X-ray: tall things drawn over the player's body fade out.
     const pi = sorted.indexOf(pItem);
-    const body = [[psx, psy - 6], [psx, psy - 16], [psx, psy - 26]];
+    const body = [[psx, psy - 6 * ART], [psx, psy - 16 * ART], [psx, psy - 26 * ART]];
     const fadeStep = Math.min(1, dt * 6);
     for (let n = 0; n < sorted.length; n++) {
       const it = sorted[n];
       if (!it.ref) continue;
-      const covers = n > pi && it.z1 > 20 && body.some(([bx, by]) => spriteHit(it.sprite, bx - it.dx, by - it.dy));
+      const covers = n > pi && it.z1 > 20 && body.some(([bx, by]) => (it.wall ? wallHit(it.wall, bx + 0.5, by + 0.5) : spriteHit(it.sprite, bx - it.dx, by - it.dy)));
       const target = covers ? XRAY_ALPHA : 1;
       it.ref.fade += (target - it.ref.fade) * fadeStep;
     }
@@ -155,7 +150,8 @@ export function createRenderer(ctx, world, view) {
     for (const it of sorted) {
       const a = it.ref ? it.ref.fade : 1;
       if (a < 0.99) ctx.globalAlpha = a;
-      ctx.drawImage(it.img, it.dx, it.dy);
+      if (it.wall) drawWall(ctx, it.wall);
+      else ctx.drawImage(it.img, it.dx, it.dy);
       if (a < 0.99) ctx.globalAlpha = 1;
     }
 
@@ -174,19 +170,13 @@ export function createRenderer(ctx, world, view) {
     for (let n = lastSorted.length - 1; n >= 0; n--) {
       const it = lastSorted[n];
       if (!it.ref || it.ref.fade < 0.7) continue;
-      if (!spriteHit(it.sprite, sx - it.dx, sy - it.dy)) continue;
+      if (it.wall ? !wallHit(it.wall, sx + 0.5, sy + 0.5) : !spriteHit(it.sprite, sx - it.dx, sy - it.dy)) continue;
       return it.ref.type ? { kind: 'object', object: it.ref } : { kind: 'wall', wall: it.ref };
     }
     return null;
   }
 
   return { cam, updateCamera, zoomChanged, viewToWorld, worldToView, draw, pick };
-}
-
-function range(a, b, step) {
-  const out = [];
-  for (let v = a; v <= b; v += step) out.push(v);
-  return out;
 }
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));

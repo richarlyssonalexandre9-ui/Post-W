@@ -1,4 +1,4 @@
-import { FIXED_STEP, VIEW_W, VIEW_H, BG_COLOR, STICK } from './config.js';
+import { FIXED_STEP, VIEW_W, VIEW_H, BG_COLOR, STICK, zoomMin } from './config.js';
 import { UI } from './art/palette.js';
 import { createScreen } from './engine/screen.js';
 import { createRenderer } from './engine/renderer.js';
@@ -30,7 +30,7 @@ const joystick = createJoystick(screen, input);
 
 // Zoom: k = device pixels per world pixel (integer), S = device pixels per UI pixel.
 const view = {
-  k: screen.scale,
+  k: zoomMin(screen.scale),
   get S() { return screen.scale; },
 };
 
@@ -197,6 +197,8 @@ window.__game = {
   game,
   player,
   view,
+  // Zoom level relative to the default (1 = the whole floor fits).
+  zoom: () => view.k / zoomMin(screen.scale),
   get world() {
     return game.world;
   },
@@ -223,4 +225,5 @@ window.__game = {
     const v = game.renderer.worldToView(x, y, z);
     return screen.toClient(v.x, v.y);
   },
+  enterFloor,
 };

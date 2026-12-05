@@ -34,7 +34,7 @@ export const OBJECTS = {
   chair: { size: [0.45, 0.45], model: 'chair' },
   coat_rack: { size: [0.35, 0.35], model: 'coatRack' },
   bench: { size: [1.0, 0.4], model: 'bench' },
-  stairs_up: { size: [2.0, 3.0], model: 'stairsUp' },
+  stairs_up: { size: [2.0, 3.0], model: 'stairsUp', snap: false },
 };
 
 // Floor decals (rugs, mats): drawn into the floor layer, never solid.

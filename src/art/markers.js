@@ -2,25 +2,29 @@
 
 import { makeCanvas } from './pixels.js';
 import { rgb } from './palette.js';
+import { ART } from '../config.js';
+
+const HW = 16 * ART;
+const HH = 8 * ART;
 
 // A diamond (square of `size` tiles centered on the origin), as a ring or filled.
 export function diamond(size, color, ring = true, alpha = 1) {
   const half = size / 2;
-  const W = Math.ceil(size * 32) + 2;
-  const H = Math.ceil(size * 16) + 2;
+  const W = Math.ceil(size * 2 * HW) + 2;
+  const H = Math.ceil(size * 2 * HH) + 2;
   const left = -Math.floor(W / 2);
   const top = -Math.floor(H / 2);
   const canvas = makeCanvas(W, H);
   const ctx = canvas.getContext('2d');
   const img = ctx.createImageData(W, H);
   const [r, g, b] = rgb(color);
-  const edge = 0.09 * Math.max(0.5, size);
+  const edge = (0.045 * Math.max(0.5, size) * 2) / ART + 0.01;
   for (let py = 0; py < H; py++) {
     for (let px = 0; px < W; px++) {
       const sx = left + px + 0.5;
       const sy = top + py + 0.5;
-      const x = sy / 16 + sx / 32;
-      const y = sy / 16 - sx / 32;
+      const x = (sy / HH + sx / HW) / 2;
+      const y = (sy / HH - sx / HW) / 2;
       const ax = Math.abs(x);
       const ay = Math.abs(y);
       if (ax > half || ay > half) continue;
@@ -63,8 +67,8 @@ export function edgeSprite(sprite, color) {
 }
 
 export function blobShadow() {
-  const W = 15;
-  const H = 7;
+  const W = 13 * ART + 1;
+  const H = 6 * ART + 1;
   const canvas = makeCanvas(W, H);
   const ctx = canvas.getContext('2d');
   const img = ctx.createImageData(W, H);
@@ -72,7 +76,8 @@ export function blobShadow() {
     for (let px = 0; px < W; px++) {
       const dx = (px + 0.5 - W / 2) / (W / 2);
       const dy = (py + 0.5 - H / 2) / (H / 2);
-      if (dx * dx + dy * dy <= 1) img.data[(py * W + px) * 4 + 3] = 70;
+      const r = dx * dx + dy * dy;
+      if (r <= 1) img.data[(py * W + px) * 4 + 3] = r < 0.45 ? 80 : 50;
     }
   }
   ctx.putImageData(img, 0, 0);
