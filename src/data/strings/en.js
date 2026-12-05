@@ -13,25 +13,34 @@ export default {
 
   // Main menu
   'menu.new_game': 'New Game',
+  'menu.options': 'Options',
   'menu.controls': 'Controls',
   'menu.back': 'Back',
+  'menu.keyboardMouse': 'Keyboard & Mouse',
+  'menu.touch': 'Touch',
   'menu.hint.keys': 'W/S or arrows: choose   Enter: select',
   'menu.hint.touch': 'Tap an option',
+  'options.title': 'OPTIONS',
   'controls.title': 'CONTROLS',
   'controls.move': 'Move',
-  'controls.move.keys': 'WASD / arrows, or click the floor',
   'controls.run': 'Run',
-  'controls.run.keys': 'Hold Shift',
   'controls.examine': 'Examine',
-  'controls.examine.keys': 'E near an object, or click it',
   'controls.close': 'Close text',
-  'controls.close.keys': 'E / Space / Enter / click (Esc)',
   'controls.stairs': 'Stairs',
-  'controls.stairs.keys': 'Walk into them, or click them',
   'controls.zoom': 'Zoom',
-  'controls.zoom.keys': 'Mouse wheel',
-  'controls.phone': 'On a phone',
-  'controls.phone.keys': 'Tap to walk, examine and use the stairs',
+  'controls.menus': 'Menus',
+  'controls.keyboardMouse.move': 'WASD / arrows, or click the floor',
+  'controls.keyboardMouse.run': 'Hold Shift',
+  'controls.keyboardMouse.examine': 'E near an object, or click it',
+  'controls.keyboardMouse.close': 'E / Space / Enter / click (Esc)',
+  'controls.keyboardMouse.stairs': 'Walk into them, or click them',
+  'controls.keyboardMouse.zoom': 'Mouse wheel',
+  'controls.touch.move': 'Tap the floor',
+  'controls.touch.examine': 'Tap an object',
+  'controls.touch.close': 'Tap the screen',
+  'controls.touch.stairs': 'Tap the stairs',
+  'controls.touch.zoom': 'Tap the + and - buttons',
+  'controls.touch.menus': 'Tap an option',
 
   // Character creator
   'creator.title': 'NEW CHARACTER',
@@ -215,7 +224,7 @@ export default {
 
   // In game
   'hint.controls.mouse': 'WASD: move   Shift: run   Click: walk   E: examine   Wheel: zoom',
-  'hint.controls.touch': 'Tap: walk / examine',
+  'hint.controls.touch': 'Tap: walk / examine    + -: zoom',
   'hint.examine': '[E] {name}',
 
   // Bedroom

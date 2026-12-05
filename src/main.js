@@ -5,10 +5,12 @@ import { createRenderer } from './engine/renderer.js';
 import { createInput } from './input/input.js';
 import { startLoop } from './core/loop.js';
 import { createPlayMode } from './core/play.js';
+import { loadSettings } from './core/settings.js';
 import { createWorld } from './world/world.js';
 import { createPlayer, placePlayer } from './entities/player.js';
 import { buildCharacterFrames } from './art/character.js';
 import { createMenu, updateMenu, drawMenu, menuItems } from './ui/menu.js';
+import { ZOOM_BUTTONS } from './ui/hud.js';
 import { createCreator, resetCreator, updateCreator, drawCreator, creatorPointerUp, creatorRect } from './ui/creator.js';
 import { drawDebugWorld } from './ui/debug.js';
 import houseDownstairs from './data/maps/house_f0.js';
@@ -51,7 +53,11 @@ const game = {
   world: start.world,
   renderer: start.renderer,
   player,
-  touch: window.matchMedia('(pointer: coarse)').matches,
+  settings: loadSettings(), // Options menu choices (control scheme), saved in the browser
+  // The chosen control scheme decides hints, labels and on-screen buttons; all inputs work.
+  get touch() {
+    return this.settings.controls === 'touch';
+  },
   marker: null,
   hoverTile: null,
   hoverObject: null, // interactive object under the mouse
@@ -114,13 +120,9 @@ function update(dt) {
       game.transition = null;
     }
   } else if (game.mode === 'menu') {
-    if (input.pointer.clicked) game.touch = input.pointer.type !== 'mouse';
-    else if (input.anyKeyPressed()) game.touch = false;
-    const action = updateMenu(game.menu, input);
+    const action = updateMenu(game.menu, input, game.settings);
     if (action === 'new_game') fadeThrough(openCreator);
   } else if (game.mode === 'create') {
-    if (input.pointer.clicked) game.touch = input.pointer.type !== 'mouse';
-    else if (input.anyKeyPressed()) game.touch = false;
     const action = updateCreator(game.creator, input, dt);
     if (action === 'back') fadeThrough(() => { game.mode = 'menu'; });
     if (action === 'start') {
@@ -199,6 +201,11 @@ window.__game = {
   creatorClient(kind, id) {
     const r = creatorRect(game.creator, kind, id);
     return screen.toClient(r.x + r.w / 2, r.y + r.h / 2);
+  },
+  // Client position of an on-screen zoom button's center (for automated tests).
+  zoomButtonClient(id) {
+    const b = ZOOM_BUTTONS.find((z) => z.id === id);
+    return screen.toClient(b.x + b.w / 2, b.y + b.h / 2);
   },
   // Client position of a menu option's center (for automated tests).
   menuItemClient(id) {
