@@ -60,13 +60,40 @@ async function main() {
   await page.waitForTimeout(800);
   await shot('01-menu.png');
 
-  // Main menu: keyboard to "Controls" and back, then the mouse on "New Game".
-  const menu = () => page.evaluate(() => ({ mode: window.__game.game.mode, screen: window.__game.game.menu.screen }));
+  // Main menu: keyboard to Options > Controls, pick Touch with the mouse (kept after a
+  // reload), back to Keyboard & Mouse, Esc twice, then the mouse on "New Game".
+  const menu = () => page.evaluate(() => ({ mode: window.__game.game.mode, screen: window.__game.game.menu.screen, controls: window.__game.game.settings.controls }));
+  const clickMenu = async (id) => {
+    const p = await page.evaluate((i) => window.__game.menuItemClient(i), id);
+    await page.mouse.click(p.x, p.y);
+    await page.waitForTimeout(150);
+  };
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   await page.waitForTimeout(200);
-  expect((await menu()).screen === 'controls', 'Down + Enter should open the Controls screen');
+  expect((await menu()).screen === 'options', 'Down + Enter should open Options');
+  await shot('01-menu-options.png');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(200);
+  let m = await menu();
+  expect(m.screen === 'controls' && m.controls === 'keyboardMouse', 'Enter on Controls should open it (Keyboard & Mouse on a desktop)');
   await shot('01-menu-controls.png');
+  await clickMenu('touch');
+  expect((await menu()).controls === 'touch', 'clicking Touch should select the touch scheme');
+  await shot('01-menu-controls-touch.png');
+  await page.reload();
+  await page.waitForTimeout(800);
+  expect((await menu()).controls === 'touch', 'the control scheme should be remembered after a reload');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(150);
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(150);
+  await clickMenu('keyboardMouse');
+  expect((await menu()).controls === 'keyboardMouse', 'clicking Keyboard & Mouse should select it again');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(150);
+  expect((await menu()).screen === 'options', 'Esc should go back to Options');
   await page.keyboard.press('Escape');
   await page.waitForTimeout(200);
   expect((await menu()).screen === 'main', 'Esc should go back to the main menu');
@@ -238,6 +265,23 @@ async function main() {
   }
   await page.waitForTimeout(300);
   expect((await zoom()) === 1, 'wheel down should zoom back out to 1x');
+
+  // Touch scheme: on-screen + / - buttons zoom.
+  await page.evaluate(() => { window.__game.game.settings.controls = 'touch'; });
+  await page.waitForTimeout(100);
+  const zin = await page.evaluate(() => window.__game.zoomButtonClient('zoomIn'));
+  await page.mouse.click(zin.x, zin.y);
+  await page.waitForTimeout(150);
+  await page.mouse.click(zin.x, zin.y);
+  await page.waitForTimeout(300);
+  const zt = await zoom();
+  console.log('touch zoom buttons ->', zt);
+  expect(zt > 1, 'the + button should zoom in (touch scheme)');
+  await shot('09-touch-zoom.png');
+  const zout = await page.evaluate(() => window.__game.zoomButtonClient('zoomOut'));
+  await page.mouse.click(zout.x, zout.y);
+  await page.waitForTimeout(200);
+  expect((await zoom()) < zt, 'the - button should zoom out (touch scheme)');
 
   await browser.close();
   server.close();

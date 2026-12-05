@@ -17,8 +17,10 @@ https://richarlyssonalexandre9-ui.github.io/Post-W/
 | Escada | Ande para dentro dela, ou clique nela | Toque nela |
 | Examinar móvel | Clique nele, ou chegue perto e aperte `E` | Toque nele |
 | Fechar texto | `E` / `Espaço` / `Enter` / clique (`Esc` fecha direto) | Toque |
-| Zoom | Rodinha do mouse | — |
+| Zoom | Rodinha do mouse | Botões + e − no canto da tela |
 
+- Esquema de controle: **Options → Controls → Keyboard & Mouse** ou **Touch** (fica salvo;
+  no celular já começa em Touch).
 - No celular, jogue com o aparelho **deitado**.
 - A versão aparece no canto da tela inicial (`build ...`). Se ela não mudou depois de uma
   atualização, espere alguns minutos e recarregue a página.

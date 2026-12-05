@@ -15,7 +15,7 @@
 | Visão | 2D isométrica (projeção 2:1) |
 | Arte | Pixel art estilizado |
 | Idioma do jogo | Inglês (só inglês por enquanto) |
-| Controles | Teclado + mouse (os de toque vêm depois) |
+| Controles | Esquemas "Keyboard & Mouse" e "Touch" (Options → Controls) |
 | Plataforma | Navegador, acessado por link |
 | História principal | **Ainda não definida**, de propósito |
 | Primeiro cenário | Prólogo pré-apocalíptico: casa de dois andares, protagonista sozinho |
@@ -36,9 +36,11 @@ história principal só será definida quando o usuário decidir que chegou a ho
 3. **Texto do jogo em inglês, conversa em português.** Tudo o que o jogador vê fica em inglês
    (americano). Código, comentários e mensagens de commit também em inglês. As respostas ao
    usuário são em português do Brasil.
-4. **Teclado e mouse agora, toque depois.** Toda entrada passa pela camada de ações
-   (seção 6), para que o toque seja só mais uma fonte de entrada no futuro. Não criar UI de
-   toque (joystick virtual etc.) até o usuário pedir.
+4. **Dois esquemas de controle: Keyboard & Mouse e Touch.** Toda entrada passa pela camada
+   de ações (seção 6). O esquema escolhido em Options → Controls muda dicas, rótulos e
+   botões na tela; teclado, mouse e toques funcionam nos dois. O Touch hoje é: tocar para
+   andar/examinar/usar escada e botões + / − de zoom. Novos controles de toque (joystick
+   virtual, pinça etc.) só quando o usuário pedir.
 5. **Sempre jogável pelo link.** Site estático, sem servidor e sem etapa de build
    obrigatória. Se não roda servido pelo GitHub Pages, está errado.
 6. **O usuário trabalha pelo celular.** Mudanças pequenas e incrementais, resumos curtos, e
@@ -66,7 +68,7 @@ src/
   version.js            # export const BUILD = 'dev'  (o deploy troca pelo hash do commit)
   config.js             # constantes: resolução, tile, paredes, velocidades, keybindings
   core/                 # loop.js (passo fixo), i18n.js (t()), play.js (cliques, examinar,
-                        # escadas, zoom, UI do jogo)
+                        # escadas, zoom, UI do jogo), settings.js (opções salvas)
   engine/               # screen.js (escala), iso.js, renderer.js (câmera + desenho), depth.js
   input/                # input.js: camada de ações (teclado + pointer)
   world/                # world.js (mapa, cômodos, paredes, colisão), collision.js, pathfinding.js
@@ -154,7 +156,7 @@ tools/smoke.cjs         # smoke test com Playwright (seção 11)
 | Correr | `Shift` (segurar) | — |
 | Interagir / examinar | `E` (objeto mais próximo, de preferência o que está à frente) | Clique no objeto: anda até ele e examina |
 | Avançar / fechar texto | `E` / `Espaço` / `Enter` (1º mostra tudo, 2º fecha); `Esc` fecha | Clique |
-| Zoom | — | Rodinha do mouse (1 degrau por "clique" da rodinha) |
+| Zoom | — | Rodinha do mouse (1 degrau por "clique" da rodinha); no esquema Touch, botões + e − no canto da tela |
 | Pausar / voltar | `Esc` *(pausa ainda não existe)* | — |
 | Inventário | `I` *(reservado; ainda não existe)* | — |
 | Debug | `F3` *(só com `?debug=1` na URL)* | — |
@@ -176,11 +178,16 @@ tools/smoke.cjs         # smoke test com Playwright (seção 11)
   testar pelo link antes de existirem controles de toque de verdade.
 - `preventDefault` nas setas e no espaço (evita rolar a página) e no menu de contexto do
   canvas.
-- **Menu principal** (básico, `src/ui/menu.js`): título, "New Game" e "Controls" sobre a
-  casa escurecida, com a versão (`BUILD`) no canto. `W`/`S` ou setas escolhem, `Enter`/`E`/
-  `Espaço` confirmam, `Esc` volta; o mouse seleciona ao passar e confirma no clique; no
-  celular, toca-se na opção. "Controls" mostra a tabela de controles; "New Game" abre a
-  criação de personagem. A primeira interação com o menu dá foco ao jogo (e, no futuro, libera o
+- **Menu principal** (básico, `src/ui/menu.js`): título, "New Game" e "Options" sobre a
+  casa escurecida, com a versão (`BUILD`) no canto. Options → Controls → escolha entre
+  **Keyboard & Mouse** e **Touch** (botões de rádio) e a tabela de controles do esquema
+  escolhido. `W`/`S` ou setas escolhem, `Enter`/`E`/`Espaço` confirmam, `Esc` volta; o mouse
+  seleciona ao passar e confirma no clique; no celular, toca-se na opção. "New Game" abre a
+  criação de personagem.
+- **Opções salvas** (`src/core/settings.js`): `game.settings = { controls }`, guardado no
+  `localStorage` (`postw.settings`). Sem escolha salva, celular (`pointer: coarse`) começa
+  em Touch e computador em Keyboard & Mouse. `game.touch` é só leitura (vem da escolha);
+  não mudar o esquema sozinho pelo tipo do último clique. A primeira interação com o menu dá foco ao jogo (e, no futuro, libera o
   áudio). Ainda não dá para voltar ao menu durante o jogo (isso vem com o menu de pausa).
 - **Criação de personagem** (`src/ui/creator.js`): retrato 3:4 à esquerda (72×96 px de arte,
   mostrado em 2x), 13 abas à direita (Basics, Hair, Forehead, Eyes, Eyebrows, Nose, Mouth,
@@ -278,7 +285,8 @@ Legenda: ✅ feito · 🚧 em andamento · 📋 planejado (aprovado) · 💡 ide
 | Portas (abrir/fechar) | 📋 | |
 | Escadas / troca de andar | ✅ | Andar para dentro ou clicar; fade 0,3 s |
 | Paredes recortadas (cutaway) | ✅ | Por cômodo + transparência |
-| Menu principal (básico) | ✅ | New Game / Controls; mostra o `BUILD` |
+| Menu principal (básico) | ✅ | New Game / Options; mostra o `BUILD` |
+| Opções → Controles (Keyboard & Mouse / Touch) | ✅ | Escolha salva no navegador; padrão pelo aparelho |
 | Criação de personagem (retrato 3:4) | ✅ | Nome, sexo e ~45 campos de aparência em 13 abas; Randomize |
 | Sprite do protagonista com a aparência escolhida | 📋 | Próximo passo (pedido pelo usuário) |
 | Dica de controles no jogo | ✅ | Some depois de andar um pouco |
@@ -289,7 +297,8 @@ Legenda: ✅ feito · 🚧 em andamento · 📋 planejado (aprovado) · 💡 ide
 | Salvar/carregar (localStorage) | 💡 | |
 | Ciclo dia/noite | 💡 | |
 | Áudio (ambiente, passos) | 💡 | |
-| Controles de toque | 💡 | Depois que teclado e mouse estiverem estáveis |
+| Controles de toque (básico) | ✅ | Esquema Touch: tocar para andar/examinar/escada, botões + / − de zoom |
+| Joystick virtual / pinça para zoom | 💡 | Só se o usuário pedir |
 | Combate, saque, crafting, NPCs | 💡 | Pós-prólogo |
 
 Ao concluir ou mudar uma mecânica, atualizar esta tabela **no mesmo commit**.
@@ -311,12 +320,14 @@ Ao concluir ou mudar uma mecânica, atualizar esta tabela **no mesmo commit**.
 
 - Servir localmente com `python3 -m http.server 8000`.
 - Smoke test: `node tools/smoke.cjs <pasta-de-saída>` (usa o Playwright já instalado no
-  ambiente cloud; não reinstalar). Ele abre o jogo, testa o menu (Controls e volta pelo
-  teclado, New Game pelo mouse), a criação de personagem (Start sem nome, digitar o nome,
+  ambiente cloud; não reinstalar). Ele abre o jogo, testa o menu (Options → Controls pelo
+  teclado, escolhe Touch pelo mouse e confere que a escolha continua após recarregar,
+  volta para Keyboard & Mouse, `Esc` duas vezes, New Game pelo mouse), a criação de personagem (Start sem nome, digitar o nome,
   trocar campos por teclado e clique, Randomize, Start, e desenha o retrato com cada opção
   de cada campo nos dois sexos), anda com o teclado e
   por cliques por todos os cômodos dos dois andares, desce e sobe a escada (clique e
-  teclado), examina a cama (clique e `E`), testa o zoom pela rodinha, salva screenshots e
+  teclado), examina a cama (clique e `E`), testa o zoom pela rodinha e pelos botões + / −
+  do esquema Touch, salva screenshots e
   falha se a página registrar erros ou se algum passo não chegar onde devia. **Olhar** os screenshots antes de afirmar que algo visual funciona.
 - Para inspecionar detalhes, usar viewport 1920×1080 (escala 4) e `?debug=1`.
 - Testar numa janela 16:9 e numa proporção mais estreita (celular deitado) para conferir a
@@ -348,7 +359,7 @@ Ao concluir ou mudar uma mecânica, atualizar esta tabela **no mesmo commit**.
 - Como o prólogo termina e faz a transição para o pós-apocalipse
 - Arte final: manter a procedural ou trocar por sprites desenhados
 - Música e efeitos sonoros
-- Quando e como entram os controles de toque
+- Controles de toque além do básico (joystick virtual? pinça para zoom?)
 
 ## 14. Histórico de decisões
 
@@ -378,3 +389,6 @@ Ao concluir ou mudar uma mecânica, atualizar esta tabela **no mesmo commit**.
   próximo passo é levar essa aparência para o sprite do jogo.
 - **2026-12-02** — Deploy em dois jobs (build → deploy), depois de três falhas seguidas do
   deploy no mesmo job por o artefato ainda não estar visível.
+- **2026-12-05** — Options no menu principal, com Controls: Keyboard & Mouse ou Touch
+  (pedido do usuário). A escolha fica salva no navegador; o Touch ganhou botões + / − de
+  zoom (celular não tem rodinha).

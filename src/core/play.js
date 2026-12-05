@@ -6,7 +6,7 @@ import { t } from './i18n.js';
 import { updatePlayer, walkTo } from '../entities/player.js';
 import { stairsAt, stairsEntry, checkStairs } from '../systems/stairs.js';
 import { isInteractive, inReach, nearestInteractive, faceObject, approachPoint, objectName, objectText } from '../systems/interaction.js';
-import { drawHint, drawObjectLabel } from '../ui/hud.js';
+import { drawHint, drawObjectLabel, zoomButtonAt, drawZoomButtons } from '../ui/hud.js';
 import { openDialog, updateDialog, drawDialog } from '../ui/dialog.js';
 import { drawDebugText } from '../ui/debug.js';
 
@@ -19,9 +19,11 @@ export function createPlayMode({ game, player, input, screen, view, debugAllowed
 
   let lastS = screen.scale;
 
+  const zoomLimits = () => ({ min: screen.scale, max: screen.scale * ZOOM_MAX });
+
   function setZoom(k) {
-    const S = screen.scale;
-    const nk = Math.max(S, Math.min(S * ZOOM_MAX, k));
+    const { min, max } = zoomLimits();
+    const nk = Math.max(min, Math.min(max, k));
     if (nk === view.k) return;
     game.renderer.zoomChanged(view.k, nk);
     view.k = nk;
@@ -53,7 +55,13 @@ export function createPlayMode({ game, player, input, screen, view, debugAllowed
     const { world, renderer } = game;
     const vx = input.pointer.clickX;
     const vy = input.pointer.clickY;
-    game.touch = input.pointer.type !== 'mouse';
+
+    // Touch scheme: the on-screen zoom buttons come first.
+    const zb = game.touch ? zoomButtonAt(vx, vy) : null;
+    if (zb) {
+      setZoom(view.k + zb.dir);
+      return;
+    }
 
     // What was clicked: an object (walk up to it; examine it if it is interactive),
     // stairs (walk to them and use them), or the floor.
@@ -130,7 +138,8 @@ export function createPlayMode({ game, player, input, screen, view, debugAllowed
     game.hoverObject = null;
     game.nearObject = null;
     const playing = game.mode === 'play' && !game.transition && !game.dialog;
-    if (playing && input.pointer.inside && input.pointer.type === 'mouse') {
+    const overButton = game.touch && zoomButtonAt(input.pointer.x, input.pointer.y);
+    if (playing && !overButton && input.pointer.inside && input.pointer.type === 'mouse') {
       const hit = renderer.pick(input.pointer.x, input.pointer.y);
       if (hit && hit.kind === 'object' && isInteractive(hit.object)) game.hoverObject = hit.object;
       else {
@@ -152,7 +161,13 @@ export function createPlayMode({ game, player, input, screen, view, debugAllowed
       drawObjectLabel(ctx, h === game.hoverObject ? name : t('hint.examine', { name }), v.x, v.y);
     }
     if (game.dialog) drawDialog(ctx, game.dialog);
-    else drawHint(ctx, game);
+    else {
+      drawHint(ctx, game);
+      if (game.touch) {
+        const { min, max } = zoomLimits();
+        drawZoomButtons(ctx, view.k < max, view.k > min);
+      }
+    }
     if (game.debug) drawDebugText(ctx, game, fps);
   }
 
