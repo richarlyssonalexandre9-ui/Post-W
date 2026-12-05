@@ -11,9 +11,12 @@ import { t } from '../core/i18n.js';
 import { UI } from '../art/palette.js';
 import { CATEGORIES, FIELDS, defaultAppearance, randomAppearance, stepField } from '../data/appearance.js';
 import { renderPortrait, PORTRAIT_W, PORTRAIT_H } from '../art/portrait/index.js';
+import { characterFrame, setCharacterAppearance, WALK_FRAMES } from '../art/character.js';
+import { blobShadow } from '../art/markers.js';
+import { FACINGS } from '../engine/iso.js';
 
 const P = { x: 20, y: 30, scale: 2 }; // portrait position
-const PANEL = { x: 180, w: 286 };
+const PANEL = { x: 180, w: 232 };
 const TAB = { y: 30, w: 55, h: 14, gap: 2, cols: 5 };
 const FIELD = { y: 84, h: 16 };
 const BUTTONS = [
@@ -21,6 +24,7 @@ const BUTTONS = [
   { id: 'randomize', x: 262, w: 104 },
   { id: 'start', x: 394, w: 72 },
 ];
+const PREVIEW = { x: 420, y: 84, w: 46, h: 144, scale: 2, turn: 1.1 }; // in-game sprite
 const BUTTON_Y = 232;
 const BUTTON_H = 16;
 const NAME_CHARS = /[^A-Za-z0-9 '.-]/g;
@@ -142,6 +146,7 @@ export function updateCreator(c, input, dt) {
   c.time += dt;
   if (c.dirty) {
     c.portrait = renderPortrait(c.a);
+    setCharacterAppearance(c.a);
     c.dirty = false;
   }
   const fields = fieldsOf(c);
@@ -232,6 +237,20 @@ function fieldValue(c, key) {
   return c.a.name || t(c.touch ? 'creator.name.tap' : 'creator.name.type');
 }
 
+// The in-game sprite with the current look, walking in place and turning around.
+let shadow = null;
+function drawPreview(ctx, c) {
+  const { x, y, w, h, scale: k, turn } = PREVIEW;
+  frame(ctx, x, y, w, h, UI.textFaint, UI.panel);
+  shadow ||= blobShadow();
+  const fx = x + w / 2;
+  const fy = y + h / 2 + 36; // feet
+  const draw = (s) => ctx.drawImage(s.canvas, fx + s.left * k, fy + s.top * k, s.w * k, s.h * k);
+  draw(shadow);
+  const facing = FACINGS[Math.floor(c.time / turn) % FACINGS.length];
+  draw(characterFrame(facing, 'walk', Math.floor(c.time * 9) % WALK_FRAMES));
+}
+
 export function drawCreator(ctx, c, game) {
   c.touch = game.touch;
   ctx.fillStyle = UI.panel;
@@ -279,6 +298,8 @@ export function drawCreator(ctx, c, game) {
       ctx.fillRect(Math.round(mid - textWidth(text) / 2), r.y + 12, textWidth(text), 1);
     }
   });
+
+  drawPreview(ctx, c);
 
   if (c.message) {
     const y = FIELD.y + fieldsOf(c).length * FIELD.h + 4;

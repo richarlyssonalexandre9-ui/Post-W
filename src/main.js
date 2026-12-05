@@ -9,7 +9,7 @@ import { createPlayMode } from './core/play.js';
 import { loadSettings } from './core/settings.js';
 import { createWorld } from './world/world.js';
 import { createPlayer, placePlayer } from './entities/player.js';
-import { buildCharacterFrames } from './art/character.js';
+import { setCharacterAppearance } from './art/character.js';
 import { createMenu, updateMenu, drawMenu, menuItems } from './ui/menu.js';
 import { ZOOM_BUTTONS } from './ui/hud.js';
 import { createCreator, resetCreator, updateCreator, drawCreator, creatorPointerUp, creatorRect } from './ui/creator.js';
@@ -27,7 +27,6 @@ const DEBUG_ALLOWED = params.has('debug');
 const screen = createScreen(document.getElementById('game'));
 const input = createInput(screen);
 const joystick = createJoystick(screen, input);
-buildCharacterFrames();
 
 // Zoom: k = device pixels per world pixel (integer), S = device pixels per UI pixel.
 const view = {
@@ -83,6 +82,7 @@ function enterFloor(mapId, x, y, facing) {
 }
 
 function startNewGame() {
+  if (game.protagonist) setCharacterAppearance(game.protagonist.appearance);
   const spawn = floors[START_MAP].world.spawn;
   enterFloor(START_MAP, spawn.x, spawn.y, spawn.facing);
   player.stairsArmed = true;

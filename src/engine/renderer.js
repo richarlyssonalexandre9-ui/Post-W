@@ -12,7 +12,7 @@ import { wallSprite, quantizeWallHeight } from '../art/walls.js';
 import { buildObjectSprite } from '../art/furniture.js';
 import { characterFrame } from '../art/character.js';
 import { diamond, blobShadow, edgeSprite } from '../art/markers.js';
-import { playerAnimFrame } from '../entities/player.js';
+import { playerAnim } from '../entities/player.js';
 import { UI } from '../art/palette.js';
 import { spriteHit } from '../art/raster.js';
 
@@ -125,7 +125,8 @@ export function createRenderer(ctx, world, view) {
       const s = o.sprite;
       items.push({ x0: o.x0, y0: o.y0, x1: o.x1, y1: o.y1, z0: o.z0, z1: o.z1, sprite: s, img: s.canvas, dx: s.left, dy: s.top, w: s.w, h: s.h, ref: o });
     }
-    const fr = characterFrame(player.facing, playerAnimFrame(player));
+    const pa = playerAnim(player);
+    const fr = characterFrame(player.facing, pa.anim, pa.frame);
     const r = PLAYER_RADIUS;
     const pItem = {
       x0: player.x - r, y0: player.y - r, x1: player.x + r, y1: player.y + r, z0: 0, z1: PLAYER_HEIGHT,

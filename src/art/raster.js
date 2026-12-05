@@ -15,8 +15,20 @@ import { makeCanvas } from './pixels.js';
 const TOP = 0;
 const LEFT = 1;
 const RIGHT = 2;
-const FACE_NAMES = ['top', 'left', 'right'];
-const BASE_SHADE = [3, 2, 1];
+// Faces of rotated models (opts.yaw), named in the model's own frame.
+const PX = 3;
+const NX = 4;
+const PY = 5;
+const NY = 6;
+const FACE_NAMES = ['top', 'left', 'right', 'px', 'nx', 'py', 'ny'];
+const BASE_SHADE = [3, 2, 1, 2, 2, 2, 2]; // rotated side faces: replaced per yaw
+
+// A ramp is a key of RAMPS or a 5-color array (e.g. a skin tone from PEOPLE).
+const rampOf = (r) => (Array.isArray(r) ? r : RAMPS[r]);
+
+// Side face shade for a world normal angle: same lighting as the axis-aligned faces
+// (+y face = mid, +x face = dark), smoothly extended to any direction.
+const sideShade = (theta) => (Math.cos(theta - (2 * Math.PI) / 3) >= 0.1 ? 2 : 1);
 const FALLBACK_OUTLINE = '#120e15';
 
 export function box(x0, y0, z0, x1, y1, z1, mat, tex = null, alpha = 1) {
@@ -36,9 +48,9 @@ export function swapXY(b) {
   return { ...b, x0: b.y0, x1: b.y1, y0: b.x0, y1: b.x1, tex };
 }
 
-function resolve(b, face, lx, ly, lz) {
+function resolve(b, face, lx, ly, lz, base = BASE_SHADE) {
   let ramp = b.mat;
-  let sh = BASE_SHADE[face];
+  let sh = base[face];
   if (b.tex) {
     const r = b.tex(FACE_NAMES[face], lx, ly, lz, b);
     if (r != null) {
@@ -52,7 +64,7 @@ function resolve(b, face, lx, ly, lz) {
       }
     }
   }
-  const rr = RAMPS[ramp];
+  const rr = rampOf(ramp);
   if (!rr) throw new Error('Unknown color ramp: ' + ramp);
   sh = sh < 0 ? 0 : sh > 4 ? 4 : sh;
   return { ramp, sh, hex: rr[sh] };
@@ -60,20 +72,35 @@ function resolve(b, face, lx, ly, lz) {
 
 // Returns { canvas, left, top, w, h }: draw the canvas at (screenX + left, screenY + top),
 // where (screenX, screenY) is the screen position of the world origin of the boxes.
+// opts.yaw (radians): rotate the whole model around the vertical axis through its origin
+// (model -> world: x' = cos*x - sin*y, y' = sin*x + cos*y). Texture callbacks of rotated
+// models get model faces: 'top', 'px', 'nx', 'py', 'ny'.
 export function rasterize(boxes, opts = {}) {
   const outline = opts.outline !== false;
   const highlight = opts.highlight !== false;
   const pad = outline ? 1 : 0;
+  const rotated = typeof opts.yaw === 'number';
+  const c = rotated ? Math.cos(opts.yaw) : 1;
+  const s = rotated ? Math.sin(opts.yaw) : 0;
+  let base = BASE_SHADE;
+  if (rotated) {
+    const ang = (nx, ny) => Math.atan2(s * nx + c * ny, c * nx - s * ny);
+    base = [3, 2, 1, sideShade(ang(1, 0)), sideShade(ang(-1, 0)), sideShade(ang(0, 1)), sideShade(ang(0, -1))];
+  }
 
   let minX = Infinity;
   let maxX = -Infinity;
   let minY = Infinity;
   let maxY = -Infinity;
   for (const b of boxes) {
-    minX = Math.min(minX, (b.x0 - b.y1) * 16);
-    maxX = Math.max(maxX, (b.x1 - b.y0) * 16);
-    minY = Math.min(minY, (b.x0 + b.y0) * 8 - b.z1);
-    maxY = Math.max(maxY, (b.x1 + b.y1) * 8 - b.z0);
+    for (const [x, y] of [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1]]) {
+      const wx = c * x - s * y;
+      const wy = s * x + c * y;
+      minX = Math.min(minX, (wx - wy) * 16);
+      maxX = Math.max(maxX, (wx - wy) * 16);
+      minY = Math.min(minY, (wx + wy) * 8 - b.z1);
+      maxY = Math.max(maxY, (wx + wy) * 8 - b.z0);
+    }
   }
   const left = Math.floor(minX) - pad;
   const top = Math.floor(minY) - pad;
@@ -97,6 +124,11 @@ export function rasterize(boxes, opts = {}) {
       // Along the view ray: x = A + z/16, y = B + z/16 (nearest point = largest z).
       const A = sy / 16 + sx / 32;
       const B = sy / 16 - sx / 32;
+      // Rotated models: the same ray in model space, mx = mx0 + ax * z, my = my0 + ay * z.
+      const mx0 = c * A + s * B;
+      const my0 = -s * A + c * B;
+      const ax = (c + s) / 16;
+      const ay = (c - s) / 16;
       let oz = -Infinity;
       let of = -1;
       let ob = -1;
@@ -105,13 +137,36 @@ export function rasterize(boxes, opts = {}) {
       let tb = -1;
       for (let i = 0; i < boxes.length; i++) {
         const b = boxes[i];
-        const zx = 16 * (b.x1 - A);
-        const zy = 16 * (b.y1 - B);
         let hi = b.z1;
+        let lo = b.z0;
         let f = TOP;
-        if (zx < hi) { hi = zx; f = RIGHT; }
-        if (zy < hi) { hi = zy; f = LEFT; }
-        const lo = Math.max(b.z0, 16 * (b.x0 - A), 16 * (b.y0 - B));
+        if (!rotated) {
+          const zx = 16 * (b.x1 - A);
+          const zy = 16 * (b.y1 - B);
+          if (zx < hi) { hi = zx; f = RIGHT; }
+          if (zy < hi) { hi = zy; f = LEFT; }
+          lo = Math.max(b.z0, 16 * (b.x0 - A), 16 * (b.y0 - B));
+        } else {
+          // Slab test per model axis; the face is the one the ray leaves through.
+          if (Math.abs(ax) < 1e-9) {
+            if (mx0 < b.x0 || mx0 > b.x1) continue;
+          } else {
+            let t0 = (b.x0 - mx0) / ax;
+            let t1 = (b.x1 - mx0) / ax;
+            if (t0 > t1) [t0, t1] = [t1, t0];
+            if (t0 > lo) lo = t0;
+            if (t1 < hi) { hi = t1; f = ax > 0 ? PX : NX; }
+          }
+          if (Math.abs(ay) < 1e-9) {
+            if (my0 < b.y0 || my0 > b.y1) continue;
+          } else {
+            let t0 = (b.y0 - my0) / ay;
+            let t1 = (b.y1 - my0) / ay;
+            if (t0 > t1) [t0, t1] = [t1, t0];
+            if (t0 > lo) lo = t0;
+            if (t1 < hi) { hi = t1; f = ay > 0 ? PY : NY; }
+          }
+        }
         if (lo > hi) continue;
         if (b.alpha < 1) {
           if (hi > tz) { tz = hi; tf = f; tb = i; }
@@ -120,9 +175,13 @@ export function rasterize(boxes, opts = {}) {
         }
       }
       const k = py * W + px;
+      // Local coordinates of the hit point inside its box.
+      const local = (b, z) => (rotated
+        ? [mx0 + ax * z - b.x0, my0 + ay * z - b.y0, z - b.z0]
+        : [A + z / 16 - b.x0, B + z / 16 - b.y0, z - b.z0]);
       if (ob >= 0) {
         const b = boxes[ob];
-        const r = resolve(b, of, A + oz / 16 - b.x0, B + oz / 16 - b.y0, oz - b.z0);
+        const r = resolve(b, of, ...local(b, oz), base);
         ramp[k] = r.ramp;
         shade[k] = r.sh;
         hex[k] = r.hex;
@@ -131,7 +190,7 @@ export function rasterize(boxes, opts = {}) {
       }
       if (tb >= 0 && tz > oz) {
         const b = boxes[tb];
-        const r = resolve(b, tf, A + tz / 16 - b.x0, B + tz / 16 - b.y0, tz - b.z0);
+        const r = resolve(b, tf, ...local(b, tz), base);
         glassHex[k] = r.hex;
         glassRamp[k] = r.ramp;
         glassAlpha[k] = b.alpha;
@@ -144,7 +203,7 @@ export function rasterize(boxes, opts = {}) {
     for (let k = 0; k < N - W; k++) {
       const kb = k + W;
       if (face[k] === TOP && ramp[k] && owner[kb] === owner[k] && face[kb] > 0) {
-        hex[k] = RAMPS[ramp[k]][Math.min(4, shade[k] + 1)];
+        hex[k] = rampOf(ramp[k])[Math.min(4, shade[k] + 1)];
       }
     }
   }
@@ -162,8 +221,8 @@ export function rasterize(boxes, opts = {}) {
         if (px < W - 1) ns.push(k + 1);
         if (py > 0) ns.push(k - W);
         for (const n of ns) {
-          if (hex[n]) { outlineHex[k] = ramp[n] ? RAMPS[ramp[n]][0] : FALLBACK_OUTLINE; break; }
-          if (glassHex[n]) { outlineHex[k] = glassRamp[n] ? RAMPS[glassRamp[n]][0] : FALLBACK_OUTLINE; break; }
+          if (hex[n]) { outlineHex[k] = ramp[n] ? rampOf(ramp[n])[0] : FALLBACK_OUTLINE; break; }
+          if (glassHex[n]) { outlineHex[k] = glassRamp[n] ? rampOf(glassRamp[n])[0] : FALLBACK_OUTLINE; break; }
         }
       }
     }

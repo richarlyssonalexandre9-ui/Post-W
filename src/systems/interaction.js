@@ -3,9 +3,7 @@
 
 import { REACH } from '../config.js';
 import { hasText, t } from '../core/i18n.js';
-
-// World direction of each facing (SE = +x, SW = +y, NE = -y, NW = -x).
-const FACING_DIR = { SE: [1, 0], SW: [0, 1], NE: [0, -1], NW: [-1, 0] };
+import { FACING_DIR, facingFromWorld } from '../engine/iso.js';
 
 export function isInteractive(o) {
   return hasText(`object.${o.textKey}.examine`);
@@ -48,9 +46,7 @@ export function faceObject(player, o) {
     dx = (o.x0 + o.x1) / 2 - player.x;
     dy = (o.y0 + o.y1) / 2 - player.y;
   }
-  const sx = dx - dy; // screen-space direction
-  const sy = dx + dy;
-  player.facing = (sy > 0 ? 'S' : 'N') + (sx > 0 ? 'E' : 'W');
+  player.facing = facingFromWorld(dx, dy);
 }
 
 // A free spot next to the object, in the same room, as close as possible to the player.

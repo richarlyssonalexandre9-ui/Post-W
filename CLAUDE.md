@@ -79,7 +79,10 @@ src/
                         # (criação de personagem), hud.js (dicas, rótulos), dialog.js
                         # (caixa de texto), debug.js
   art/                  # palette.js, raster.js (rasterizador de caixas), floors.js, walls.js,
-                        # furniture.js (orientação + montagem), character.js, markers.js
+                        # furniture.js (orientação + montagem), character.js (sprite do
+                        # protagonista: 8 direções, animações, cache), markers.js
+    person/             # modelo de pessoa do jogo: body.js (corpo, roupa, rosto, poses),
+                        # hair.js (cabelos, barba, óculos, brincos)
     models/             # modelos dos móveis: rooms.js, kitchen-bath.js, stairs.js, helpers.js
     portrait/           # retrato do personagem: buffer.js, face.js, features.js, hair.js,
                         # index.js (renderPortrait)
@@ -111,8 +114,13 @@ tools/smoke.cjs         # smoke test com Playwright (seção 11)
 - Projeção 2:1. Tile de piso de **32×16 px** (losango); 1 tile ≈ 1 metro.
 - Mundo → tela: `sx = (x - y) * 16`, `sy = (x + y) * 8` (x e y em tiles, podem ser
   fracionários).
-- Paredes com **48 px** de altura (~3 m). Sprite do personagem em quadro de **16×32 px**
-  (~28 px de altura).
+- Paredes com **48 px** de altura (~3 m). O personagem tem ~31 px de altura (cabeça grande
+  de 9 px, membros com pelo menos 2 px, para ler bem em 1x).
+- **Sprite do protagonista** (`art/character.js` + `art/person/`): um modelo de caixas
+  girado (`rasterize(..., { yaw })`) em **8 direções** (`FACINGS` no `iso.js`: E, SE, S,
+  SW, W, NW, N, NE, relativas à tela), com `idle`, `walk` e `run` (6 quadros cada). Os
+  quadros são gerados sob demanda e guardados em cache até a aparência mudar
+  (`setCharacterAppearance`).
 - Ordem de profundidade: pela base (o "pé") de cada coisa, com chave `x + y`. Objetos grandes
   usam o canto frontal da sua área ocupada (footprint). Se surgirem erros de sobreposição,
   fatiar o objeto por tile.
@@ -207,6 +215,8 @@ tools/smoke.cjs         # smoke test com Playwright (seção 11)
   `<input>` invisível (o foco acontece dentro do toque, para abrir o teclado do celular);
   enquanto ele tem foco, as teclas não chegam ao jogo (`input.js`). Start sem nome mostra
   um aviso. Start salva `game.protagonist = { name, appearance }` e começa no quarto.
+  À direita dos campos, uma prévia do sprite do jogo (2x) anda no lugar e gira pelas 8
+  direções, já com a aparência atual.
 
 ## 7. Primeiro cenário: o prólogo na casa
 
@@ -224,9 +234,11 @@ Nos textos, continuar evitando nome e pronomes do protagonista e usar descriçõ
 `scale: true` viram números centrados na opção do meio (ex.: Small/Average/Large → -1/0/1,
 `numeric(a, campo)`). As cores de pele, cabelo, olhos, lábios, metais e roupas ficam em
 `PEOPLE` no `palette.js`, com as mesmas chaves das opções. O retrato é desenhado por camadas
-(`src/art/portrait/`), simétrico, com o olhar para o mesmo lado nos dois olhos. **Próximo
-passo aprovado:** o sprite do protagonista no jogo, mais detalhado, usando essa mesma
-aparência (cabelo e cor, pele, barba, brincos/piercings, óculos, roupa e cor...).
+(`src/art/portrait/`), simétrico, com o olhar para o mesmo lado nos dois olhos. O sprite do
+jogo usa a mesma aparência: sexo (proporções), pele, porte, estilo e cor do cabelo, barba,
+cor dos olhos e das sobrancelhas, batom, blush, tamanho da orelha, brincos e metal, óculos,
+tipo e cor da roupa. Detalhes finos do rosto (formato de nariz, queixo, maxilar, testa),
+piercings, cicatrizes, pintas e sardas ficam só no retrato (pequenos demais para o sprite).
 
 **Planta:** os dois andares existem e são ligados pela escada.
 
@@ -297,7 +309,7 @@ Legenda: ✅ feito · 🚧 em andamento · 📋 planejado (aprovado) · 💡 ide
 | Menu principal (básico) | ✅ | New Game / Options; mostra o `BUILD` |
 | Opções → Controles (Keyboard & Mouse / Touch) | ✅ | Escolha salva no navegador; padrão pelo aparelho |
 | Criação de personagem (retrato 3:4) | ✅ | Nome, sexo e ~45 campos de aparência em 13 abas; Randomize |
-| Sprite do protagonista com a aparência escolhida | 📋 | Próximo passo (pedido pelo usuário) |
+| Sprite do protagonista com a aparência escolhida | ✅ | 8 direções, idle/andar/correr; prévia na criação |
 | Dica de controles no jogo | ✅ | Some depois de andar um pouco |
 | Menu de pausa | 📋 | Resume / Controls |
 | Interruptores de luz | 💡 | |
@@ -333,7 +345,7 @@ Ao concluir ou mudar uma mecânica, atualizar esta tabela **no mesmo commit**.
   ambiente cloud; não reinstalar). Ele abre o jogo, testa o menu (Options → Controls pelo
   teclado, escolhe Touch pelo mouse e confere que a escolha continua após recarregar,
   volta para Keyboard & Mouse, `Esc` duas vezes, New Game pelo mouse), a criação de personagem (Start sem nome, digitar o nome,
-  trocar campos por teclado e clique, Randomize, Start, e desenha o retrato com cada opção
+  trocar campos por teclado e clique, Randomize, Start, e desenha o retrato e o sprite do jogo com cada opção
   de cada campo nos dois sexos), anda com o teclado e
   por cliques por todos os cômodos dos dois andares, desce e sobe a escada (clique e
   teclado), examina a cama (clique e `E`), testa o zoom pela rodinha e pelos botões + / −
@@ -405,3 +417,6 @@ Ao concluir ou mudar uma mecânica, atualizar esta tabela **no mesmo commit**.
   zoom (celular não tem rodinha).
 - **2026-12-05** — Analógico esquerdo fixo no esquema Touch (pedido do usuário), mantendo
   o tocar para andar no resto da tela.
+- **2026-12-05** — Sprite novo do protagonista (pedido do usuário): modelo de caixas
+  girado em 8 direções, proporções estilizadas (cabeça grande) e animações de andar e
+  correr, com a aparência da criação de personagem; prévia do sprite na própria criação.

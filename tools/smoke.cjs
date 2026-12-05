@@ -144,22 +144,31 @@ async function main() {
   const prot = await page.evaluate(() => window.__game.game.protagonist);
   expect(prot && prot.name === 'Alex 2' && prot.appearance.hairStyle, 'the protagonist should be saved');
 
-  // Every option of every field renders without errors.
+  // Every option of every field renders without errors (portrait and in-game sprite).
   const renderErrors = await page.evaluate(async () => {
     const { FIELDS, defaultAppearance } = await import('./src/data/appearance.js');
     const { renderPortrait } = await import('./src/art/portrait/index.js');
+    const { setCharacterAppearance, characterFrame } = await import('./src/art/character.js');
     const errs = [];
     for (const sex of ['male', 'female']) {
       for (const [key, f] of Object.entries(FIELDS)) {
         if (!f.options) continue;
         for (const o of f.options) {
-          try { renderPortrait({ ...defaultAppearance(sex), [key]: o }); } catch (e) { errs.push(`${sex} ${key}=${o}: ${e.message}`); }
+          const a = { ...defaultAppearance(sex), [key]: o };
+          try { renderPortrait(a); } catch (e) { errs.push(`portrait ${sex} ${key}=${o}: ${e.message}`); }
+          try {
+            setCharacterAppearance(a);
+            for (const [facing, anim] of [['S', 'idle'], ['NE', 'idle'], ['E', 'walk'], ['SW', 'run']]) {
+              if (!(characterFrame(facing, anim, 2).w > 8)) errs.push(`sprite ${sex} ${key}=${o} ${facing}: empty`);
+            }
+          } catch (e) { errs.push(`sprite ${sex} ${key}=${o}: ${e.message}`); }
         }
       }
     }
+    setCharacterAppearance(window.__game.game.protagonist.appearance);
     return errs;
   });
-  expect(!renderErrors.length, 'portrait errors: ' + renderErrors.join('; '));
+  expect(!renderErrors.length, 'render errors: ' + renderErrors.join('; '));
   await shot('02-start.png');
   console.log('start', await state());
 
