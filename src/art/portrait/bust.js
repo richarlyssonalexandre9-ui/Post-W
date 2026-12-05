@@ -117,7 +117,7 @@ function jewelry(a, C, L) {
       case 'smallHoops':
       case 'bigHoops': {
         const R = a.earrings === 'bigHoops' ? 0.034 : 0.02;
-        out.push(...ring([lobe[0], lobe[1], lobe[2] - R], [0, R, 0], [0, 0, R], 0.0035, m, 14));
+        out.push(...ring([lobe[0] + s * R * 0.3, lobe[1] + R * 0.2, lobe[2] - R], [s * R * 0.6, R * 0.8, 0], [0, 0, R], 0.0035, m, 14));
         break;
       }
       case 'dangles':
