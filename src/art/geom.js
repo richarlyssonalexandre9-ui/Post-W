@@ -11,6 +11,10 @@
 //   cap(ax, ay, az, bx, by, bz, r, mat, o)       capsule (r in tiles)
 // `o.rot` (box/ell/cyl): 3x3 rotation, local -> model, rows [[xx, xy, xz], ...]; boxes
 // with a rotation turn around their center.
+// `o.clip` / `o.cut`: lists of planes [nx, ny, nz, d] in metric model space (not moved by
+// translate()): a hit counts only if it is on the side n . P >= d of every `clip` plane,
+// and not on that side of every `cut` plane (only the near surface is tested, so a
+// clipped shell must have something inside it, e.g. hair over a head).
 // `mat` is a color ramp (a RAMPS key or a 5-color array).
 
 export const ZU = 16; // model px per tile (height unit)
@@ -21,6 +25,10 @@ export function box(x0, y0, z0, x1, y1, z1, mat, tex = null, alpha = 1) {
 export const ell = (cx, cy, cz, rx, ry, rz, mat, o = {}) => ({ kind: 'ell', cx, cy, cz, rx, ry, rz, mat, alpha: 1, ...o });
 export const cyl = (cx, cy, z0, z1, rx, ry, mat, o = {}) => ({ kind: 'cyl', cx, cy, z0, z1, rx, ry: ry ?? rx, mat, alpha: 1, ...o });
 export const cap = (ax, ay, az, bx, by, bz, r, mat, o = {}) => ({ kind: 'cap', ax, ay, az, bx, by, bz, r, mat, alpha: 1, ...o });
+// Smooth blend of ellipsoids (ray-marched), for organic shapes such as a face. Parts are
+// METRIC (all axes in tiles): { c: [x, y, z], r: [rx, ry, rz], k: blend radius, sub: true
+// to carve the part out instead of adding it }.
+export const blob = (parts, mat, o = {}) => ({ kind: 'blob', parts, mat, alpha: 1, ...o });
 // Extra fields on any primitive (e.g. with(box(...), { r: 0.03 })).
 export const withProps = (p, o) => Object.assign(p, o);
 
@@ -116,6 +124,10 @@ export function prepare(p, index) {
   if (q.kind === 'cap') {
     q.lo = [0, 1, 2].map((i) => Math.min(q.a[i], q.b[i]) - q.r);
     q.hi = [0, 1, 2].map((i) => Math.max(q.a[i], q.b[i]) + q.r);
+  } else if (q.kind === 'blob') {
+    const add = p.parts.filter((pt) => !pt.sub);
+    q.lo = [0, 1, 2].map((i) => Math.min(...add.map((pt) => pt.c[i] - pt.r[i] - (pt.k || 0))));
+    q.hi = [0, 1, 2].map((i) => Math.max(...add.map((pt) => pt.c[i] + pt.r[i] + (pt.k || 0))));
   } else {
     const ext = q.kind === 'cyl' ? [q.h[0] * q.kmax, q.h[1] * q.kmax, q.h[2]] : q.h;
     q.lo = [0, 0, 0];
@@ -135,6 +147,18 @@ export function prepare(p, index) {
 // Writes the hit normal (model space, unnormalized ok) into `n` and returns s, or -1.
 
 export function hitPrim(q, o, d, n, eps = 1e-6) {
+  const s = hitRaw(q, o, d, n, eps);
+  if (s < 0 || (!q.p.clip && !q.p.cut)) return s;
+  // Clipped primitives: the hit counts only on the kept side of the planes.
+  const P = [o[0] + s * d[0], o[1] + s * d[1], o[2] + s * d[2]];
+  if (q.p.clip && !inside(q.p.clip, P)) return -1;
+  if (q.p.cut && inside(q.p.cut, P)) return -1;
+  return s;
+}
+// True if P is on the positive side of every plane [nx, ny, nz, d] (n . P >= d; metric).
+const inside = (planes, P) => planes.every((c) => c[0] * P[0] + c[1] * P[1] + c[2] * P[2] >= c[3]);
+
+function hitRaw(q, o, d, n, eps) {
   // Bounding sphere rejection.
   const ox = o[0] - q.sc[0], oy = o[1] - q.sc[1], oz = o[2] - q.sc[2];
   const dd = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
@@ -142,6 +166,7 @@ export function hitPrim(q, o, d, n, eps = 1e-6) {
   const cc = ox * ox + oy * oy + oz * oz - q.sr * q.sr;
   if (bb * bb - dd * cc < 0) return -1;
   if (q.kind === 'cap') return hitCapsule(q, o, d, n, eps);
+  if (q.kind === 'blob') return hitBlob(q, o, d, n, eps, bb / dd, Math.sqrt(Math.max(0, bb * bb - dd * cc)) / dd);
   // Into local space: l = R^T (o - c).
   const R = q.R;
   const px = o[0] - q.c[0], py = o[1] - q.c[1], pz = o[2] - q.c[2];
@@ -242,6 +267,58 @@ export function hitPrim(q, o, d, n, eps = 1e-6) {
 }
 
 // Capsule (after Inigo Quilez): segment a-b, radius r.
+// --- Blobs: sphere tracing over a smooth union of ellipsoids ---------------------------
+
+function sdEll(x, y, z, r) {
+  const ax = x / r[0], ay = y / r[1], az = z / r[2];
+  const k0 = Math.sqrt(ax * ax + ay * ay + az * az);
+  const bx = ax / r[0], by = ay / r[1], bz = az / r[2];
+  const k1 = Math.sqrt(bx * bx + by * by + bz * bz);
+  return k1 > 0 ? (k0 * (k0 - 1)) / k1 : -Math.min(r[0], r[1], r[2]);
+}
+
+export function blobDist(parts, x, y, z) {
+  let d = Infinity;
+  for (const pt of parts) {
+    const dx = x - pt.c[0], dy = y - pt.c[1], dz = z - pt.c[2];
+    const k = pt.k || 1e-6;
+    // Skip parts too far away to change the result (cheap bound from the largest radius).
+    pt.rm ??= Math.max(pt.r[0], pt.r[1], pt.r[2]);
+    if (!pt.sub && d !== Infinity && Math.sqrt(dx * dx + dy * dy + dz * dz) - pt.rm - k > d) continue;
+    const e = sdEll(dx, dy, dz, pt.r);
+    if (pt.sub) {
+      const h = Math.max(k - Math.abs(-e - d), 0) / k;
+      d = Math.max(d, -e) + h * h * k * 0.25;
+    } else if (d === Infinity) d = e;
+    else {
+      const h = Math.max(k - Math.abs(e - d), 0) / k;
+      d = Math.min(d, e) - h * h * k * 0.25;
+    }
+  }
+  return d;
+}
+
+function hitBlob(q, o, d, n, eps, mid, half) {
+  const parts = q.p.parts;
+  const dl = Math.hypot(d[0], d[1], d[2]);
+  let t = Math.max(eps, -mid - half);
+  const t1 = -mid + half;
+  for (let i = 0; i < 160 && t < t1; i++) {
+    const x = o[0] + d[0] * t, y = o[1] + d[1] * t, z = o[2] + d[2] * t;
+    const dist = blobDist(parts, x, y, z);
+    if (dist < 0.001) {
+      const h = 0.0015;
+      n[0] = blobDist(parts, x + h, y, z) - blobDist(parts, x - h, y, z);
+      n[1] = blobDist(parts, x, y + h, z) - blobDist(parts, x, y - h, z);
+      n[2] = blobDist(parts, x, y, z + h) - blobDist(parts, x, y, z - h);
+      q.lastFace = -1;
+      return t;
+    }
+    t += Math.max(dist * 0.95, 0.0006) / dl;
+  }
+  return -1;
+}
+
 function hitCapsule(q, o, d, n, eps) {
   const a = q.a, b = q.b, r = q.r;
   const ba0 = b[0] - a[0], ba1 = b[1] - a[1], ba2 = b[2] - a[2];

@@ -109,8 +109,8 @@ export const PEOPLE = {
     black: RAMPS.black,
     white: RAMPS.white,
   },
-  // Portrait background (top to bottom bands).
-  backdrop: ['#2c2836', '#26222f', '#211e29', '#1c1a23'],
+  // Portrait background, lightest (the glow behind the head) to darkest.
+  backdrop: ['#3b3547', '#2f2a3a', '#28242f', '#211e29', '#1b1922'],
   eyeWhite: '#e4e0da',
 };
 

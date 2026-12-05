@@ -15,7 +15,7 @@ import { characterFrame, setCharacterAppearance, WALK_FRAMES } from '../art/char
 import { blobShadow } from '../art/markers.js';
 import { FACINGS } from '../engine/iso.js';
 
-const P = { x: 20, y: 30, scale: 2 }; // portrait position
+const P = { x: 20, y: 30, scale: 1 }; // portrait position
 const PANEL = { x: 180, w: 232 };
 const TAB = { y: 30, w: 55, h: 14, gap: 2, cols: 5 };
 const FIELD = { y: 84, h: 16 };
@@ -24,7 +24,7 @@ const BUTTONS = [
   { id: 'randomize', x: 262, w: 104 },
   { id: 'start', x: 394, w: 72 },
 ];
-const PREVIEW = { x: 420, y: 84, w: 46, h: 144, scale: 2, turn: 1.1 }; // in-game sprite
+const PREVIEW = { x: 420, y: 84, w: 46, h: 144, scale: 1, turn: 1.1 }; // in-game sprite
 const BUTTON_Y = 232;
 const BUTTON_H = 16;
 const NAME_CHARS = /[^A-Za-z0-9 '.-]/g;

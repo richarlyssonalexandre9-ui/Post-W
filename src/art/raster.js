@@ -81,7 +81,9 @@ function resolveTex(p, face, lx, ly, lz, hit) {
 // screenY + top), where (screenX, screenY) is the screen position of the world origin.
 // opts: yaw (rotate the model around the vertical axis through its origin), outline
 // (default true), edges (inner lines, default true), shadows (default true),
-// highlight (top front edges of plain boxes, default true), zmap (also return the height
+// highlight (top front edges of plain boxes, default true), camera (an orthographic camera
+// { w, h, dir, light, origin(sx, sy, out), project(x, y, z) } in metric model space, used
+// by the portrait instead of the isometric view), zmap (also return the height
 // of the visible surface per pixel, in model px).
 export function rasterize(prims, opts = {}) {
   const outline = opts.outline !== false;
@@ -94,8 +96,9 @@ export function rasterize(prims, opts = {}) {
   const faceNames = rotated ? FACES_MODEL : FACES_WORLD;
   // World -> model (rotate by -yaw).
   const toModel = (v) => [c * v[0] + s * v[1], -s * v[0] + c * v[1], v[2]];
-  const L = toModel(LIGHT);
-  const H = toModel(HALF);
+  const cam = opts.camera || null;
+  const L = cam ? cam.light : toModel(LIGHT);
+  const H = cam ? norm([L[0] - cam.dir[0], L[1] - cam.dir[1], L[2] - cam.dir[2]]) : toModel(HALF);
   const Q = prims.map(prepare);
   const pad = outline ? 1 : 0;
 
@@ -103,6 +106,14 @@ export function rasterize(prims, opts = {}) {
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, zTop = 0;
   for (const q of Q) {
     q.sx0 = Infinity; q.sx1 = -Infinity; q.sy0 = Infinity; q.sy1 = -Infinity;
+    if (cam) {
+      for (const x of [q.lo[0], q.hi[0]]) for (const y of [q.lo[1], q.hi[1]]) for (const z of [q.lo[2], q.hi[2]]) {
+        const [sx, sy] = cam.project(x, y, z);
+        q.sx0 = Math.min(q.sx0, sx); q.sx1 = Math.max(q.sx1, sx);
+        q.sy0 = Math.min(q.sy0, sy); q.sy1 = Math.max(q.sy1, sy);
+      }
+      continue;
+    }
     for (const x of [q.lo[0], q.hi[0]]) {
       for (const y of [q.lo[1], q.hi[1]]) {
         const wx = c * x - s * y;
@@ -121,10 +132,10 @@ export function rasterize(prims, opts = {}) {
     minY = Math.min(minY, q.sy0); maxY = Math.max(maxY, q.sy1);
     zTop = Math.max(zTop, q.hi[2]);
   }
-  const left = Math.floor(minX) - pad;
-  const top = Math.floor(minY) - pad;
-  const W = Math.max(1, Math.ceil(maxX) + pad - left);
-  const Hh = Math.max(1, Math.ceil(maxY) + pad - top);
+  const left = cam ? 0 : Math.floor(minX) - pad;
+  const top = cam ? 0 : Math.floor(minY) - pad;
+  const W = cam ? cam.w : Math.max(1, Math.ceil(maxX) + pad - left);
+  const Hh = cam ? cam.h : Math.max(1, Math.ceil(maxY) + pad - top);
   const N = W * Hh;
 
   const color = new Array(N).fill(null); // final hex per pixel
@@ -141,7 +152,7 @@ export function rasterize(prims, opts = {}) {
   const d = [0, 0, 0];
   const n = [0, 0, 0];
   const nb = [0, 0, 0];
-  const dW = toModel([-1, -1, -1]);
+  const dW = cam ? cam.dir : toModel([-1, -1, -1]);
   d[0] = dW[0]; d[1] = dW[1]; d[2] = dW[2];
 
   for (let py = 0; py < Hh; py++) {
@@ -151,8 +162,11 @@ export function rasterize(prims, opts = {}) {
       const A = (sy / HH + sx / HW) / 2;
       const B = (sy / HH - sx / HW) / 2;
       // Ray from above everything, going away from the camera.
-      const wx = A + t0, wy = B + t0;
-      o[0] = c * wx + s * wy; o[1] = -s * wx + c * wy; o[2] = t0;
+      if (cam) cam.origin(sx, sy, o);
+      else {
+        const wx = A + t0, wy = B + t0;
+        o[0] = c * wx + s * wy; o[1] = -s * wx + c * wy; o[2] = t0;
+      }
       let bestS = Infinity, best = -1, bestFace = -1;
       let glassS = Infinity, gBest = -1;
       for (let i = 0; i < Q.length; i++) {
@@ -178,7 +192,7 @@ export function rasterize(prims, opts = {}) {
         tone[k] = sh.tone;
         owner[k] = best;
         faceAt[k] = q.kind === 'box' && !q.bev ? bestFace : -1;
-        depth[k] = A + B + 3 * t0 - 3 * bestS;
+        depth[k] = cam ? -bestS : A + B + 3 * t0 - 3 * bestS;
         if (zmap) zmap[k] = P[2] * ZU;
       }
       if (gBest >= 0 && glassS < bestS) {

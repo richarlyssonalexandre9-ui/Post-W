@@ -78,14 +78,16 @@ src/
   ui/                   # font.js (fonte bitmap), menu.js (menu principal), creator.js
                         # (criação de personagem), hud.js (dicas, rótulos), dialog.js
                         # (caixa de texto), debug.js
-  art/                  # palette.js, raster.js (rasterizador de caixas), floors.js, walls.js,
-                        # furniture.js (orientação + montagem), character.js (sprite do
-                        # protagonista: 8 direções, animações, cache), markers.js
-    person/             # modelo de pessoa do jogo: body.js (corpo, roupa, rosto, poses),
-                        # hair.js (cabelos, barba, óculos, brincos)
+  art/                  # palette.js, geom.js (formas 3D + interseção de raios), raster.js
+                        # (rasterizador iluminado), floors.js, walls.js, furniture.js
+                        # (orientação + montagem), character.js (sprite do protagonista:
+                        # 8 direções, animações, cache), markers.js
+    person/             # modelo de pessoa do jogo: body.js (esqueleto, corpo, roupa, poses),
+                        # head.js (cabeça, rosto pintado, óculos, brincos), hair.js (cabelos e
+                        # barba; usado também pelo retrato)
     models/             # modelos dos móveis: rooms.js, kitchen-bath.js, stairs.js, helpers.js
-    portrait/           # retrato do personagem: buffer.js, face.js, features.js, hair.js,
-                        # index.js (renderPortrait)
+    portrait/           # retrato 3D: face.js (rosto), bust.js (pescoço, roupa, óculos, joias),
+                        # index.js (câmera, fundo, renderPortrait)
   data/
     maps/               # house_f0.js (térreo), house_f1.js (andar de cima)
     objects.js          # definição dos objetos (tamanho, modelo) e dos tapetes
@@ -101,26 +103,30 @@ tools/smoke.cjs         # smoke test com Playwright (seção 11)
 **Resolução, escala e zoom**
 - A interface (textos, caixa de texto, menu) usa uma tela lógica de **480×270**
   (16:9), ampliada por um fator **inteiro** `S` para caber na tela, com letterbox escuro.
-- O canvas tem o tamanho real em pixels do aparelho (`480·S × 270·S`). O mundo é desenhado
-  com outro fator inteiro `k` = pixels do aparelho por pixel da arte. **Zoom = k / S**:
-  começa em 1x (o andar inteiro cabe) e a rodinha do mouse muda `k` de 1 em 1, até
-  `ZOOM_MAX` (3x). Como `k` é sempre inteiro, a pixel art fica nítida em qualquer zoom.
+- A arte do mundo tem o **dobro da resolução** da interface: `ART = 2` pixels de arte por
+  "px de modelo" (`config.js`). O canvas tem o tamanho real do aparelho (`480·S × 270·S`) e
+  o mundo é desenhado com um fator inteiro `k` = pixels do aparelho por pixel da arte. O
+  zoom padrão é `k = zoomMin(S) = max(1, ⌊S/2⌋)` (o andar inteiro cabe) e a rodinha muda
+  `k` de 1 em 1 até `zoomMax(S)` (3x). Como `k` é sempre inteiro, a pixel art fica nítida.
 - Pixel-perfect: `ctx.imageSmoothingEnabled = false`, CSS `image-rendering: pixelated`,
   sprites em posições inteiras da arte e câmera arredondada para pixels do aparelho.
 - Unidades: "px do mundo" (arte/projeção iso) e "px da UI" (480×270). Conversões ficam no
   `renderer.js` (`viewToWorld`, `worldToView`, `pick`).
 
 **Grade isométrica**
-- Projeção 2:1. Tile de piso de **32×16 px** (losango); 1 tile ≈ 1 metro.
-- Mundo → tela: `sx = (x - y) * 16`, `sy = (x + y) * 8` (x e y em tiles, podem ser
-  fracionários).
-- Paredes com **48 px** de altura (~3 m). O personagem tem ~31 px de altura (cabeça grande
-  de 9 px, membros com pelo menos 2 px, para ler bem em 1x).
-- **Sprite do protagonista** (`art/character.js` + `art/person/`): um modelo de caixas
-  girado (`rasterize(..., { yaw })`) em **8 direções** (`FACINGS` no `iso.js`: E, SE, S,
-  SW, W, NW, N, NE, relativas à tela), com `idle`, `walk` e `run` (6 quadros cada). Os
-  quadros são gerados sob demanda e guardados em cache até a aparência mudar
-  (`setCharacterAppearance`).
+- Projeção 2:1. Tile de piso de **64×32 px de arte** (losango); 1 tile ≈ 1 metro.
+- Mundo → tela (px de arte): `sx = (x - y) * 32`, `sy = (x + y) * 16 - z * 2` (x e y em
+  tiles, podem ser fracionários; z em px de modelo, 16 por tile).
+- Paredes com **48 px de modelo** de altura (~3 m) e **0,2 tile de espessura**, passando
+  pelo meio dos tiles `#`; vãos de porta têm verga (`DOOR_TOP` = 35). O personagem tem
+  ~33 px de modelo de altura, com cabeça grande (estilizado, para ler bem em 1x).
+- **Sprite do protagonista** (`art/character.js` + `art/person/`): um boneco articulado
+  (cápsulas e elipsoides: quadril, joelhos, cotovelos; a perna de apoio fica no chão, o que
+  dá o balanço do andar), cabeça redonda com o rosto pintado e cabelo em volume (casca
+  recortada na linha do cabelo, tufos, rabo, coque). Girado (`rasterize(..., { yaw })`)
+  em **8 direções** (`FACINGS` no `iso.js`: E, SE, S, SW, W, NW, N, NE, relativas à
+  tela), com `idle`, `walk` e `run` (6 quadros cada). Os quadros são gerados sob demanda e
+  guardados em cache até a aparência mudar (`setCharacterAppearance`).
 - Ordem de profundidade: pela base (o "pé") de cada coisa, com chave `x + y`. Objetos grandes
   usam o canto frontal da sua área ocupada (footprint). Se surgirem erros de sobreposição,
   fatiar o objeto por tile.
@@ -132,12 +138,17 @@ tools/smoke.cjs         # smoke test com Playwright (seção 11)
   cima à esquerda, 2–3 tons por material e dithering com moderação.
 - *Proposta a confirmar:* o prólogo usa tons mais quentes e saturados; o mundo
   pós-apocalíptico, quando existir, usa uma variação dessaturada da mesma paleta.
-- **Placeholders procedurais:** enquanto não houver sprites desenhados, a arte é gerada por
-  código (`src/art/`). Móveis, paredes e personagem são modelos feitos de **caixas 3D**
-  rasterizadas em pixel art por `raster.js` (sempre na mesma projeção e grade de pixels do
-  piso). Piso, tapetes, luz das janelas e escada ficam pré-renderizados numa camada só
-  (`floors.js`). A lógica só conhece o tipo/modelo do objeto (`data/objects.js`), então trocar
-  por PNG depois não mexe na lógica.
+- **Arte procedural iluminada:** enquanto não houver sprites desenhados, a arte é gerada por
+  código (`src/art/`). Móveis, paredes e personagem são modelos 3D feitos de formas
+  (`geom.js`: caixa com cantos arredondados, elipsoide, cilindro/tronco de cone, cápsula e
+  `blob`, uma mistura suave de elipsoides usada no rosto do retrato; planos `clip`/`cut`
+  recortam formas, ex.: o cabelo). `raster.js` lança um raio por pixel na mesma projeção do
+  piso e pinta com luz (de cima à esquerda), rampas de 5 tons com dithering só na
+  transição, sombras projetadas, brilho especular (`shine`), linhas internas e contorno.
+  Piso (tábuas, azulejos, xadrez), tapetes, luz das janelas, sombras suaves dos móveis e
+  escada ficam pré-renderizados numa camada só (`floors.js`). Móveis encostados numa parede
+  são puxados até a face dela (`snapToWalls` no `world.js`). A lógica só conhece o
+  tipo/modelo do objeto (`data/objects.js`), então trocar por PNG depois não mexe na lógica.
 - Texto desenhado com **fonte bitmap** própria no canvas. Não usar `fillText` com
   antialiasing na tela do jogo.
 
@@ -206,8 +217,9 @@ tools/smoke.cjs         # smoke test com Playwright (seção 11)
   em Touch e computador em Keyboard & Mouse. `game.touch` é só leitura (vem da escolha);
   não mudar o esquema sozinho pelo tipo do último clique. A primeira interação com o menu dá foco ao jogo (e, no futuro, libera o
   áudio). Ainda não dá para voltar ao menu durante o jogo (isso vem com o menu de pausa).
-- **Criação de personagem** (`src/ui/creator.js`): retrato 3:4 à esquerda (72×96 px de arte,
-  mostrado em 2x), 13 abas à direita (Basics, Hair, Forehead, Eyes, Eyebrows, Nose, Mouth,
+- **Criação de personagem** (`src/ui/creator.js`): retrato 3:4 à esquerda (144×192 px, um
+  busto 3D renderizado pelo mesmo `raster.js` com uma câmera frontal ortográfica; guarda
+  os 12 últimos em cache), 13 abas à direita (Basics, Hair, Forehead, Eyes, Eyebrows, Nose, Mouth,
   Cheeks, Jaw, Chin, Ears, Extras, Clothes) com campos `< valor >`, e os botões Back /
   Randomize / Start. Teclado: `W`/`S` escolhem a linha (abas, campos, botões), `A`/`D`
   mudam, `Tab`/`Shift+Tab` trocam de aba, `Enter` age, `Esc` volta. Mouse/toque: tocar na
@@ -215,7 +227,7 @@ tools/smoke.cjs         # smoke test com Playwright (seção 11)
   `<input>` invisível (o foco acontece dentro do toque, para abrir o teclado do celular);
   enquanto ele tem foco, as teclas não chegam ao jogo (`input.js`). Start sem nome mostra
   um aviso. Start salva `game.protagonist = { name, appearance }` e começa no quarto.
-  À direita dos campos, uma prévia do sprite do jogo (2x) anda no lugar e gira pelas 8
+  À direita dos campos, uma prévia do sprite do jogo (1x) anda no lugar e gira pelas 8
   direções, já com a aparência atual.
 
 ## 7. Primeiro cenário: o prólogo na casa
@@ -233,8 +245,10 @@ Nos textos, continuar evitando nome e pronomes do protagonista e usar descriçõ
 **Aparência (`src/data/appearance.js`):** objeto plano `{ campo: opção, name }`. Campos
 `scale: true` viram números centrados na opção do meio (ex.: Small/Average/Large → -1/0/1,
 `numeric(a, campo)`). As cores de pele, cabelo, olhos, lábios, metais e roupas ficam em
-`PEOPLE` no `palette.js`, com as mesmas chaves das opções. O retrato é desenhado por camadas
-(`src/art/portrait/`), simétrico, com o olhar para o mesmo lado nos dois olhos. O sprite do
+`PEOPLE` no `palette.js`, com as mesmas chaves das opções. O retrato (`src/art/portrait/`) é
+um busto 3D levemente virado: o rosto é um `blob` moldado pelos campos (testa, maxilar,
+queixo, bochechas, nariz, lábios, orelhas) e os olhos, sobrancelhas, boca e marcas são
+pintados sobre ele; cabelo vem do mesmo `person/hair.js` do sprite. O sprite do
 jogo usa a mesma aparência: sexo (proporções), pele, porte, estilo e cor do cabelo, barba,
 cor dos olhos e das sobrancelhas, batom, blush, tamanho da orelha, brincos e metal, óculos,
 tipo e cor da roupa. Detalhes finos do rosto (formato de nariz, queixo, maxilar, testa),
@@ -263,7 +277,9 @@ mais listas de objetos e tapetes. Veja `house_f1.js` como modelo:
   parede, `.` `,` `:` `;` pisos, `d` vão de porta, `>` escada, espaço = lado de fora).
 - `rooms`: nome e papel de parede de cada cômodo (os cômodos são detectados sozinhos).
 - `objects`: `{ type, x, y, front }` — x/y é o canto da área ocupada; `front` diz para onde
-  a frente do móvel aponta: `'y'` (padrão), `'x'`, `'-y'` ou `'-x'`.
+  a frente do móvel aponta: `'y'` (padrão), `'x'`, `'-y'` ou `'-x'`. Encostado na borda
+  de um tile de parede, o móvel é puxado até a face da parede (as paredes são finas);
+  `snap: false` no `objects.js` desliga isso (ex.: escada).
 - A câmera nunca vê os lados −x/−y. Com a frente para `-x`/`-y`, vemos as costas do móvel
   (ex.: sofá virado para a TV); use isso de propósito.
 - `stairs`: lista de escadas com a área (`x0..x1`, `y0..y1`), o visual (`dir: 'down'` =
@@ -311,6 +327,7 @@ Legenda: ✅ feito · 🚧 em andamento · 📋 planejado (aprovado) · 💡 ide
 | Criação de personagem (retrato 3:4) | ✅ | Nome, sexo e ~45 campos de aparência em 13 abas; Randomize |
 | Sprite do protagonista com a aparência escolhida | ✅ | 8 direções, idle/andar/correr; prévia na criação |
 | Dica de controles no jogo | ✅ | Some depois de andar um pouco |
+| Visual 2x (luz, sombras, paredes finas, móveis, boneco e retrato 3D) | ✅ | Seção 5; pedido do usuário |
 | Menu de pausa | 📋 | Resume / Controls |
 | Interruptores de luz | 💡 | |
 | Inventário | 💡 | Tecla `I` reservada |
@@ -420,3 +437,8 @@ Ao concluir ou mudar uma mecânica, atualizar esta tabela **no mesmo commit**.
 - **2026-12-05** — Sprite novo do protagonista (pedido do usuário): modelo de caixas
   girado em 8 direções, proporções estilizadas (cabeça grande) e animações de andar e
   correr, com a aparência da criação de personagem; prévia do sprite na própria criação.
+- **2026-12-05** — Reforma visual profunda (pedido do usuário: casa, boneco e retrato):
+  arte do mundo em 2x (`ART = 2`), rasterizador com luz, sombras e formas arredondadas,
+  paredes finas com acabamentos por cômodo, piso com textura e sombras suaves, móveis
+  remodelados com objetos de decoração, boneco articulado com rosto e cabelo em volume, e
+  retrato em busto 3D de 144×192.

@@ -61,7 +61,9 @@ export const ROOM_MODELS = {
       ell(0.39, 0.34, 12.6, 0.25, 0.15, 2.4, 'white', { rot: rotZ(0.06) }),
       ell(1.01, 0.34, 12.6, 0.25, 0.15, 2.4, 'white', { rot: rotZ(-0.05) }),
       RB(0.04, 0.6, 9, 1.36, 0.76, 13.2, 'white', 0.06),
-      RB(0.03, 0.72, 7.5, 1.37, 1.97, 12.8, 'fabricBlue', 0.08, quilt),
+      // The blanket is pushed to one side (the bed is unmade).
+      RB(0.3, 0.84, 7.5, 1.38, 1.96, 12.8, 'fabricBlue', 0.08, quilt, { rot: rotZ(-0.07) }),
+      ell(0.36, 1.2, 12.2, 0.11, 0.34, 2, 'fabricBlue', { rot: rotZ(0.2), tex: fabricTex }),
       RB(0.02, 1.5, 7, 1.38, 1.8, 13.4, 'fabricRed', 0.06, throwTex),
     ];
   },
