@@ -4,6 +4,7 @@ import { WALK_SPEED, RUN_SPEED, PLAYER_RADIUS, STICK } from '../config.js';
 import { moveWithCollision } from '../world/collision.js';
 import { findPath } from '../world/pathfinding.js';
 import { WALK_FRAMES } from '../art/character.js';
+import { facingFromScreen } from '../engine/iso.js';
 
 export function createPlayer(spawn) {
   return {
@@ -46,15 +47,9 @@ export function walkTo(player, world, x, y) {
   return player.target;
 }
 
+// 8 facings, from the screen-space direction of the movement.
 function updateFacing(p, dx, dy) {
-  // Screen-space direction of the movement.
-  const sx = (dx - dy) * 2;
-  const sy = dx + dy;
-  let ns = p.facing[0];
-  let ew = p.facing[1];
-  if (Math.abs(sy) > Math.abs(sx) * 0.15) ns = sy > 0 ? 'S' : 'N';
-  if (Math.abs(sx) > Math.abs(sy) * 0.15) ew = sx > 0 ? 'E' : 'W';
-  p.facing = ns + ew;
+  if (dx || dy) p.facing = facingFromScreen((dx - dy) * 2, dx + dy);
 }
 
 function cancelPath(p) {
@@ -132,11 +127,12 @@ export function updatePlayer(p, world, input, dt) {
   p.moving = moved > 1e-4;
   p.running = p.moving && running;
   p.distance += moved;
-  if (p.moving) p.anim += dt * (p.running ? 12 : 8 * Math.max(0.6, speed / WALK_SPEED));
+  if (p.moving) p.anim += dt * (p.running ? 13 : 9 * Math.max(0.6, speed / WALK_SPEED));
   else p.anim = 0;
 }
 
-// -1 = idle, otherwise walk frame index.
-export function playerAnimFrame(p) {
-  return p.moving ? Math.floor(p.anim) % WALK_FRAMES : -1;
+// Which animation and frame to draw.
+export function playerAnim(p) {
+  if (!p.moving) return { anim: 'idle', frame: 0 };
+  return { anim: p.running ? 'run' : 'walk', frame: Math.floor(p.anim) % WALK_FRAMES };
 }
