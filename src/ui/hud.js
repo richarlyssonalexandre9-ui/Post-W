@@ -1,6 +1,6 @@
 // On-screen hints and object labels.
 
-import { VIEW_W, VIEW_H } from '../config.js';
+import { VIEW_W, VIEW_H, STICK } from '../config.js';
 import { drawText, textWidth } from './font.js';
 import { t } from '../core/i18n.js';
 import { UI } from '../art/palette.js';
@@ -43,3 +43,35 @@ export function drawZoomButtons(ctx, canIn, canOut) {
     drawText(ctx, b.label, b.x + b.w / 2, b.y + 5, { scale: 2, align: 'center', color: active ? UI.text : UI.textFaint });
   }
 }
+
+// Filled pixel circle.
+function disc(ctx, cx, cy, r) {
+  for (let dy = -r; dy <= r; dy++) {
+    const w = Math.floor(Math.sqrt(r * r - dy * dy));
+    ctx.fillRect(cx - w, cy + dy, 2 * w + 1, 1);
+  }
+}
+
+// Left analog stick (touch scheme): translucent base and a knob that follows the thumb.
+export function drawStick(ctx, joy) {
+  const held = joy.pointerId !== null;
+  ctx.globalAlpha = held ? 0.75 : 0.5;
+  ctx.fillStyle = UI.border;
+  disc(ctx, STICK.x, STICK.y, STICK.radius);
+  ctx.fillStyle = UI.panel;
+  disc(ctx, STICK.x, STICK.y, STICK.radius - 1);
+  ctx.fillStyle = UI.textFaint;
+  disc(ctx, STICK.x, STICK.y, 3);
+  const kx = Math.round(STICK.x + joy.x * STICK.travel);
+  const ky = Math.round(STICK.y + joy.y * STICK.travel);
+  ctx.globalAlpha = held ? 0.95 : 0.7;
+  ctx.fillStyle = UI.outline;
+  disc(ctx, kx, ky + 1, STICK.knob);
+  ctx.fillStyle = held ? UI.accent : UI.text;
+  disc(ctx, kx, ky, STICK.knob);
+  ctx.fillStyle = UI.panel;
+  disc(ctx, kx, ky, STICK.knob - 2);
+  ctx.globalAlpha = 1;
+}
+
+export const overStick = (x, y) => Math.hypot(x - STICK.x, y - STICK.y) <= STICK.grab;

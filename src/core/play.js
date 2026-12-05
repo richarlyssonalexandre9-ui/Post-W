@@ -6,15 +6,15 @@ import { t } from './i18n.js';
 import { updatePlayer, walkTo } from '../entities/player.js';
 import { stairsAt, stairsEntry, checkStairs } from '../systems/stairs.js';
 import { isInteractive, inReach, nearestInteractive, faceObject, approachPoint, objectName, objectText } from '../systems/interaction.js';
-import { drawHint, drawObjectLabel, zoomButtonAt, drawZoomButtons } from '../ui/hud.js';
+import { drawHint, drawObjectLabel, zoomButtonAt, drawZoomButtons, drawStick, overStick } from '../ui/hud.js';
 import { openDialog, updateDialog, drawDialog } from '../ui/dialog.js';
 import { drawDebugText } from '../ui/debug.js';
 
 const ARRIVE_REACH = 0.75; // how close a click-to-examine walk must end to the object
 
-// deps: game, player, input, screen, view, debugAllowed, enterFloor(map, x, y, facing),
-// fadeThrough(onMid).
-export function createPlayMode({ game, player, input, screen, view, debugAllowed, enterFloor, fadeThrough }) {
+// deps: game, player, input, screen, view, joystick, debugAllowed,
+// enterFloor(map, x, y, facing), fadeThrough(onMid).
+export function createPlayMode({ game, player, input, screen, view, joystick, debugAllowed, enterFloor, fadeThrough }) {
   // --- Zoom ----------------------------------------------------------------------------
 
   let lastS = screen.scale;
@@ -138,7 +138,7 @@ export function createPlayMode({ game, player, input, screen, view, debugAllowed
     game.hoverObject = null;
     game.nearObject = null;
     const playing = game.mode === 'play' && !game.transition && !game.dialog;
-    const overButton = game.touch && zoomButtonAt(input.pointer.x, input.pointer.y);
+    const overButton = game.touch && (zoomButtonAt(input.pointer.x, input.pointer.y) || overStick(input.pointer.x, input.pointer.y));
     if (playing && !overButton && input.pointer.inside && input.pointer.type === 'mouse') {
       const hit = renderer.pick(input.pointer.x, input.pointer.y);
       if (hit && hit.kind === 'object' && isInteractive(hit.object)) game.hoverObject = hit.object;
@@ -166,6 +166,7 @@ export function createPlayMode({ game, player, input, screen, view, debugAllowed
       if (game.touch) {
         const { min, max } = zoomLimits();
         drawZoomButtons(ctx, view.k < max, view.k > min);
+        drawStick(ctx, joystick);
       }
     }
     if (game.debug) drawDebugText(ctx, game, fps);
