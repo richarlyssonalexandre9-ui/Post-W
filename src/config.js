@@ -21,6 +21,18 @@ export const PLAYER_HEIGHT = 32; // px, used for depth sorting
 // from 1x (default, the whole floor fits) up to ZOOM_MAX times that.
 export const ZOOM_MAX = 3;
 
+// Left analog stick (touch scheme): screen position (UI px) and feel.
+export const STICK = {
+  x: 48, // center of the base
+  y: 214,
+  radius: 28, // base drawn on screen
+  knob: 11, // knob drawn on screen
+  travel: 20, // how far the knob moves from the center
+  grab: 44, // touching within this distance of the center grabs the stick
+  deadzone: 0.18, // below this the stick does nothing
+  run: 0.9, // pushed this far (or more): run
+};
+
 // Interaction.
 export const REACH = 0.6; // max distance (tiles) from the player to an object's footprint
 

@@ -18,6 +18,7 @@ export function createInput(screen) {
   const down = new Set();
   const pressed = new Set();
   const pointer = { x: 0, y: 0, inside: false, type: 'mouse', clicked: false, clickX: 0, clickY: 0 };
+  const stick = { x: 0, y: 0, mag: 0 }; // left analog stick, screen space (set by joystick.js)
   let wheel = 0; // accumulated wheel delta (trackpads send many small deltas)
   let zoomSteps = 0; // +1 = zoom in, -1 = zoom out, consumed by the next update step
 
@@ -84,6 +85,13 @@ export function createInput(screen) {
     pressed: (action) => anyOf(pressed, action),
     anyKeyPressed: () => pressed.size > 0,
     zoomSteps: () => zoomSteps,
+    // Analog direction from the touch stick: x right, y down, magnitude 0..1.
+    stick: () => stick,
+    setStick(x, y) {
+      stick.x = x;
+      stick.y = y;
+      stick.mag = Math.min(1, Math.hypot(x, y));
+    },
     // Screen-space direction: x right, y down (each -1..1).
     moveVector() {
       return {

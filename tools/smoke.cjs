@@ -283,6 +283,24 @@ async function main() {
   await page.waitForTimeout(200);
   expect((await zoom()) < zt, 'the - button should zoom out (touch scheme)');
 
+  // Touch scheme: drag the left stick to the left -> the character moves left on screen,
+  // and grabbing the stick is not a click on the world.
+  const sc = await page.evaluate(() => window.__game.stickClient());
+  const before = await page.evaluate(() => { const p = window.__game.player; return (p.x - p.y) * 16; });
+  await page.mouse.move(sc.x, sc.y);
+  await page.mouse.down();
+  await page.mouse.move(sc.x - 60, sc.y, { steps: 4 });
+  await page.waitForTimeout(500);
+  await shot('10-touch-stick.png');
+  const during = await page.evaluate(() => ({ sx: (window.__game.player.x - window.__game.player.y) * 16, moving: window.__game.player.moving, running: window.__game.player.running, target: window.__game.player.target }));
+  await page.mouse.up();
+  await page.waitForTimeout(200);
+  const after = await page.evaluate(() => ({ stick: window.__game.game && window.__game.player.moving, mag: 0 }));
+  console.log('stick drag: screen x', before.toFixed(1), '->', during.sx.toFixed(1), 'running', during.running, 'moving after release', after.stick);
+  expect(during.sx < before - 10, 'dragging the stick left should move the character left on screen');
+  expect(!during.target, 'grabbing the stick should not start a click-to-walk');
+  expect(!after.stick, 'releasing the stick should stop the character');
+
   await browser.close();
   server.close();
   if (errors.length || failures.length) {

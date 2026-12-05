@@ -38,9 +38,9 @@ história principal só será definida quando o usuário decidir que chegou a ho
    usuário são em português do Brasil.
 4. **Dois esquemas de controle: Keyboard & Mouse e Touch.** Toda entrada passa pela camada
    de ações (seção 6). O esquema escolhido em Options → Controls muda dicas, rótulos e
-   botões na tela; teclado, mouse e toques funcionam nos dois. O Touch hoje é: tocar para
-   andar/examinar/usar escada e botões + / − de zoom. Novos controles de toque (joystick
-   virtual, pinça etc.) só quando o usuário pedir.
+   botões na tela; teclado, mouse e toques funcionam nos dois. O Touch hoje é: analógico
+   esquerdo, tocar para andar/examinar/usar escada e botões + / − de zoom. Novos controles
+   de toque (botão de ação, pinça etc.) só quando o usuário pedir.
 5. **Sempre jogável pelo link.** Site estático, sem servidor e sem etapa de build
    obrigatória. Se não roda servido pelo GitHub Pages, está errado.
 6. **O usuário trabalha pelo celular.** Mudanças pequenas e incrementais, resumos curtos, e
@@ -70,7 +70,8 @@ src/
   core/                 # loop.js (passo fixo), i18n.js (t()), play.js (cliques, examinar,
                         # escadas, zoom, UI do jogo), settings.js (opções salvas)
   engine/               # screen.js (escala), iso.js, renderer.js (câmera + desenho), depth.js
-  input/                # input.js: camada de ações (teclado + pointer)
+  input/                # input.js: camada de ações (teclado + pointer); joystick.js:
+                        # analógico esquerdo do esquema Touch
   world/                # world.js (mapa, cômodos, paredes, colisão), collision.js, pathfinding.js
   entities/             # player.js
   systems/              # stairs.js (troca de andar), interaction.js (examinar); próxima: portas
@@ -151,9 +152,9 @@ tools/smoke.cjs         # smoke test com Playwright (seção 11)
 
 | Ação | Teclado | Mouse |
 |---|---|---|
-| Andar | `WASD` / setas | Clique esquerdo no chão: anda até lá (pathfinding) |
+| Andar | `WASD` / setas | Clique esquerdo no chão: anda até lá (pathfinding); no Touch, também o analógico esquerdo |
 | Usar escada | Andar para dentro da escada | Clique na escada: anda até ela e troca de andar |
-| Correr | `Shift` (segurar) | — |
+| Correr | `Shift` (segurar) | No Touch: empurrar o analógico até o fim |
 | Interagir / examinar | `E` (objeto mais próximo, de preferência o que está à frente) | Clique no objeto: anda até ele e examina |
 | Avançar / fechar texto | `E` / `Espaço` / `Enter` (1º mostra tudo, 2º fecha); `Esc` fecha | Clique |
 | Zoom | — | Rodinha do mouse (1 degrau por "clique" da rodinha); no esquema Touch, botões + e − no canto da tela |
@@ -184,6 +185,14 @@ tools/smoke.cjs         # smoke test com Playwright (seção 11)
   escolhido. `W`/`S` ou setas escolhem, `Enter`/`E`/`Espaço` confirmam, `Esc` volta; o mouse
   seleciona ao passar e confirma no clique; no celular, toca-se na opção. "New Game" abre a
   criação de personagem.
+- **Analógico esquerdo** (esquema Touch, `src/input/joystick.js`): fixo no canto inferior
+  esquerdo (`STICK` no `config.js`). Um dedo (ou o mouse) que encosta perto dele é
+  capturado: os eventos param ali (ouvinte na fase de captura da `window`) e não viram
+  toque no mundo; outros dedos continuam funcionando. A direção vai para `input.stick()`
+  e o personagem anda na tela exatamente na direção do analógico (vetor da tela
+  `(sx, sy)` → mundo `(sx + 2·sy, 2·sy − sx)`); quanto mais empurrado, mais rápido, e no
+  fim (`STICK.run`) corre. Some (e solta) durante caixas de texto, menus e fades; como o
+  teclado, cancela um caminho de toque em andamento.
 - **Opções salvas** (`src/core/settings.js`): `game.settings = { controls }`, guardado no
   `localStorage` (`postw.settings`). Sem escolha salva, celular (`pointer: coarse`) começa
   em Touch e computador em Keyboard & Mouse. `game.touch` é só leitura (vem da escolha);
@@ -298,7 +307,8 @@ Legenda: ✅ feito · 🚧 em andamento · 📋 planejado (aprovado) · 💡 ide
 | Ciclo dia/noite | 💡 | |
 | Áudio (ambiente, passos) | 💡 | |
 | Controles de toque (básico) | ✅ | Esquema Touch: tocar para andar/examinar/escada, botões + / − de zoom |
-| Joystick virtual / pinça para zoom | 💡 | Só se o usuário pedir |
+| Analógico esquerdo (Touch) | ✅ | Analógico de verdade: velocidade pela força, no fim corre; multitoque |
+| Botão de ação / pinça para zoom | 💡 | Só se o usuário pedir |
 | Combate, saque, crafting, NPCs | 💡 | Pós-prólogo |
 
 Ao concluir ou mudar uma mecânica, atualizar esta tabela **no mesmo commit**.
@@ -327,7 +337,8 @@ Ao concluir ou mudar uma mecânica, atualizar esta tabela **no mesmo commit**.
   de cada campo nos dois sexos), anda com o teclado e
   por cliques por todos os cômodos dos dois andares, desce e sobe a escada (clique e
   teclado), examina a cama (clique e `E`), testa o zoom pela rodinha e pelos botões + / −
-  do esquema Touch, salva screenshots e
+  do esquema Touch, arrasta o analógico (e confere que ele não vira clique no mundo),
+  salva screenshots e
   falha se a página registrar erros ou se algum passo não chegar onde devia. **Olhar** os screenshots antes de afirmar que algo visual funciona.
 - Para inspecionar detalhes, usar viewport 1920×1080 (escala 4) e `?debug=1`.
 - Testar numa janela 16:9 e numa proporção mais estreita (celular deitado) para conferir a
@@ -359,7 +370,7 @@ Ao concluir ou mudar uma mecânica, atualizar esta tabela **no mesmo commit**.
 - Como o prólogo termina e faz a transição para o pós-apocalipse
 - Arte final: manter a procedural ou trocar por sprites desenhados
 - Música e efeitos sonoros
-- Controles de toque além do básico (joystick virtual? pinça para zoom?)
+- Controles de toque além do analógico (botão de ação? pinça para zoom?)
 
 ## 14. Histórico de decisões
 
@@ -392,3 +403,5 @@ Ao concluir ou mudar uma mecânica, atualizar esta tabela **no mesmo commit**.
 - **2026-12-05** — Options no menu principal, com Controls: Keyboard & Mouse ou Touch
   (pedido do usuário). A escolha fica salva no navegador; o Touch ganhou botões + / − de
   zoom (celular não tem rodinha).
+- **2026-12-05** — Analógico esquerdo fixo no esquema Touch (pedido do usuário), mantendo
+  o tocar para andar no resto da tela.

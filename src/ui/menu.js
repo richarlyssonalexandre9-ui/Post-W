@@ -35,7 +35,7 @@ function column(ids, top) {
 // Rows of the controls table: action label, then what to press / tap.
 const CONTROL_ROWS = {
   keyboardMouse: ['move', 'run', 'examine', 'close', 'stairs', 'zoom'],
-  touch: ['move', 'examine', 'close', 'stairs', 'zoom', 'menus'],
+  touch: ['move', 'run', 'examine', 'close', 'stairs', 'zoom', 'menus'],
 };
 
 export function createMenu() {
@@ -167,7 +167,7 @@ function drawControls(ctx, menu, game) {
   const rows = CONTROL_ROWS[scheme];
   const x = 52;
   const y = 72;
-  const rowH = 20;
+  const rowH = 18;
   panel(ctx, x, y, VIEW_W - 104, rows.length * rowH + 8, UI.border);
   rows.forEach((row, i) => {
     const ry = y + 8 + i * rowH;

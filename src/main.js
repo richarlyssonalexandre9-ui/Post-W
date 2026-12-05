@@ -1,8 +1,9 @@
-import { FIXED_STEP, VIEW_W, VIEW_H, BG_COLOR } from './config.js';
+import { FIXED_STEP, VIEW_W, VIEW_H, BG_COLOR, STICK } from './config.js';
 import { UI } from './art/palette.js';
 import { createScreen } from './engine/screen.js';
 import { createRenderer } from './engine/renderer.js';
 import { createInput } from './input/input.js';
+import { createJoystick } from './input/joystick.js';
 import { startLoop } from './core/loop.js';
 import { createPlayMode } from './core/play.js';
 import { loadSettings } from './core/settings.js';
@@ -25,6 +26,7 @@ const DEBUG_ALLOWED = params.has('debug');
 
 const screen = createScreen(document.getElementById('game'));
 const input = createInput(screen);
+const joystick = createJoystick(screen, input);
 buildCharacterFrames();
 
 // Zoom: k = device pixels per world pixel (integer), S = device pixels per UI pixel.
@@ -103,7 +105,7 @@ function fadeThrough(onMid) {
 enterFloor(START_MAP, player.x, player.y, player.facing);
 player.stairsArmed = true;
 
-const play = createPlayMode({ game, player, input, screen, view, debugAllowed: DEBUG_ALLOWED, enterFloor, fadeThrough });
+const play = createPlayMode({ game, player, input, screen, view, joystick, debugAllowed: DEBUG_ALLOWED, enterFloor, fadeThrough });
 
 function update(dt) {
   game.time += dt;
@@ -143,6 +145,7 @@ function update(dt) {
   world.updateWalls(dt, player.room);
   renderer.updateCamera(player, dt);
   play.updateHover();
+  joystick.setEnabled(game.mode === 'play' && game.touch && !game.dialog && !game.transition);
 
   input.endStep();
 }
@@ -201,6 +204,10 @@ window.__game = {
   creatorClient(kind, id) {
     const r = creatorRect(game.creator, kind, id);
     return screen.toClient(r.x + r.w / 2, r.y + r.h / 2);
+  },
+  // Client position of the touch stick's center (for automated tests).
+  stickClient() {
+    return screen.toClient(STICK.x, STICK.y);
   },
   // Client position of an on-screen zoom button's center (for automated tests).
   zoomButtonClient(id) {

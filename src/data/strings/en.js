@@ -35,7 +35,8 @@ export default {
   'controls.keyboardMouse.close': 'E / Space / Enter / click (Esc)',
   'controls.keyboardMouse.stairs': 'Walk into them, or click them',
   'controls.keyboardMouse.zoom': 'Mouse wheel',
-  'controls.touch.move': 'Tap the floor',
+  'controls.touch.move': 'Left stick, or tap the floor',
+  'controls.touch.run': 'Push the stick all the way',
   'controls.touch.examine': 'Tap an object',
   'controls.touch.close': 'Tap the screen',
   'controls.touch.stairs': 'Tap the stairs',
@@ -224,7 +225,7 @@ export default {
 
   // In game
   'hint.controls.mouse': 'WASD: move   Shift: run   Click: walk   E: examine   Wheel: zoom',
-  'hint.controls.touch': 'Tap: walk / examine    + -: zoom',
+  'hint.controls.touch': 'Stick: move   Tap: walk / examine   + -: zoom',
   'hint.examine': '[E] {name}',
 
   // Bedroom

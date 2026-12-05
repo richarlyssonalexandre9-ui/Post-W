@@ -1,6 +1,6 @@
 // The player: keyboard movement (screen-relative WASD/arrows) and click-to-move.
 
-import { WALK_SPEED, RUN_SPEED, PLAYER_RADIUS } from '../config.js';
+import { WALK_SPEED, RUN_SPEED, PLAYER_RADIUS, STICK } from '../config.js';
 import { moveWithCollision } from '../world/collision.js';
 import { findPath } from '../world/pathfinding.js';
 import { WALK_FRAMES } from '../art/character.js';
@@ -57,21 +57,39 @@ function updateFacing(p, dx, dy) {
   p.facing = ns + ew;
 }
 
+function cancelPath(p) {
+  p.path = [];
+  p.target = null;
+  p.stairsTarget = null;
+  p.examineTarget = null;
+}
+
 export function updatePlayer(p, world, input, dt) {
   const mv = input.moveVector();
-  const running = input.held('run');
-  const speed = running ? RUN_SPEED : WALK_SPEED;
+  const st = input.stick();
+  let running = input.held('run');
+  let speed = running ? RUN_SPEED : WALK_SPEED;
   let dx = 0;
   let dy = 0;
 
   if (mv.x || mv.y) {
     // Keyboard wins over a click path. Screen right = world (1,-1), screen down = world (1,1).
-    p.path = [];
-    p.target = null;
-    p.stairsTarget = null;
-    p.examineTarget = null;
+    cancelPath(p);
     const wx = mv.x + mv.y;
     const wy = mv.y - mv.x;
+    const len = Math.hypot(wx, wy);
+    dx = (wx / len) * speed * dt;
+    dy = (wy / len) * speed * dt;
+  } else if (st.mag > STICK.deadzone) {
+    // Analog stick: the character moves on screen in the exact direction of the stick
+    // (screen vector (sx, sy) -> world (sx + 2sy, 2sy - sx)). Push further to go faster;
+    // all the way to run.
+    cancelPath(p);
+    running = st.mag >= STICK.run;
+    const t = (st.mag - STICK.deadzone) / (STICK.run - STICK.deadzone);
+    speed = running ? RUN_SPEED : WALK_SPEED * Math.max(0.4, Math.min(1, t * 1.15));
+    const wx = st.x + 2 * st.y;
+    const wy = 2 * st.y - st.x;
     const len = Math.hypot(wx, wy);
     dx = (wx / len) * speed * dt;
     dy = (wy / len) * speed * dt;
@@ -114,7 +132,7 @@ export function updatePlayer(p, world, input, dt) {
   p.moving = moved > 1e-4;
   p.running = p.moving && running;
   p.distance += moved;
-  if (p.moving) p.anim += dt * (p.running ? 12 : 8);
+  if (p.moving) p.anim += dt * (p.running ? 12 : 8 * Math.max(0.6, speed / WALK_SPEED));
   else p.anim = 0;
 }
 
